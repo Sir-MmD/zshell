@@ -1,0 +1,497 @@
+import { ListView } from "std-widgets.slint";
+import { Theme, Icons, Keys } from "theme.slint";
+import { Data, Ui, Pane, Group, Split, Tab } from "data.slint";
+import { Btn, Combo, Field, Icon, IconBtn, Label, Note, Picture, Press } from "parts.slint";
+import { TabStrip } from "common.slint";
+
+component TerminalPane inherits Rectangle {
+    in property <Pane> pane;
+    in property <int> group;
+    in property <bool> focused;
+    accessible-role: groupbox;
+    accessible-label: "Terminal \{pane.name}";
+    background: pane.back;
+    clip: true;
+    if root.pane.picture.width > 0 && root.pane.placement != 3: Image {
+        width: 100%;
+        height: 100%;
+        source: root.pane.picture;
+        image-fit: root.pane.placement == 1 ? ImageFit.contain : root.pane.placement == 2 ? ImageFit.fill : root.pane.placement == 4 ? ImageFit.preserve : ImageFit.cover;
+    }
+    if root.pane.picture.width > 0 && root.pane.placement == 3: Image {
+        width: 100%;
+        height: 100%;
+        source: root.pane.picture;
+        image-fit: ImageFit.preserve;
+        horizontal-tiling: ImageTiling.repeat;
+        vertical-tiling: ImageTiling.repeat;
+    }
+    ContextMenuArea {
+        // Off when the right button does something else, or when the program in the terminal wants the mouse.
+        enabled: Ui.right-menu && !root.pane.grabs;
+        Menu {
+            Menu {
+                title: "Transfer";
+                MenuItem { title: "New File Transfer"; activated => { Data.act("files", 0); } }
+                MenuSeparator { }
+                MenuItem { title: "Send with ZMODEM..."; enabled: Data.connected; activated => { Data.act("zmodem-send", 0); } }
+                MenuItem { title: "Receive with ZMODEM..."; enabled: Data.connected; activated => { Data.act("zmodem-get", 0); } }
+                MenuItem { title: "Send as text..."; enabled: Data.connected; activated => { Data.act("send-file", 0); } }
+            }
+            Menu {
+                title: "Log";
+                MenuItem { title: Data.logging ? "Stop" : "Start"; activated => { Data.act(Data.logging ? "log-stop" : "log-start", 0); } }
+                MenuItem { title: "View"; activated => { Data.act("log-view", 0); } }
+            }
+            MenuSeparator { }
+            MenuItem { title: "Disconnect"; enabled: Data.connected; activated => { Data.act("disconnect", 0); } }
+            MenuItem { title: "Reconnect"; enabled: !Data.connected; activated => { Data.act("reconnect", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Copy"; activated => { Data.act("copy", 0); } }
+            MenuItem { title: "Paste"; activated => { Data.act("paste", 0); } }
+            MenuItem { title: "Paste the Selection"; activated => { Data.act("paste-selection", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Select All"; activated => { Data.act("select-all", 0); } }
+            MenuItem { title: "Select Screen"; activated => { Data.act("select-screen", 0); } }
+            Menu {
+                title: "To Text Editor";
+                MenuItem { title: "Selected"; activated => { Data.act("edit-selection", 0); } }
+                MenuItem { title: "Screen"; activated => { Data.act("edit-screen", 0); } }
+                MenuItem { title: "All"; activated => { Data.act("edit-all", 0); } }
+            }
+            MenuSeparator { }
+            MenuItem { title: "Find..."; activated => { Data.act("find", 0); } }
+            MenuItem { title: "Search on Web"; activated => { Data.act("search-web", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Paste Local IP Address"; activated => { Data.act("paste-ip", 0); } }
+            MenuItem { title: "Paste Remote IP Address"; enabled: Data.connected; activated => { Data.act("paste-ip", 1); } }
+            MenuSeparator { }
+            MenuItem { title: "Send Break"; enabled: Data.connected; activated => { Data.act("break", 0); } }
+            MenuItem { title: "Reset"; activated => { Data.act("reset", 0); } }
+            MenuItem { title: "Clear Screen"; activated => { Data.act("clear-screen", 0); } }
+            MenuItem { title: "Clear Scroll Buffer"; activated => { Data.act("clear-history", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Full Screen"; checkable: true; checked: Ui.full-screen; activated => { Data.act("full-screen", 0); } }
+            Menu {
+                title: "Send Key Input To";
+                MenuItem { title: "Current Tab Only"; checkable: true; checked: Ui.typing == 0; activated => { Ui.typing = 0; } }
+                MenuItem { title: "Visible Tabs"; checkable: true; checked: Ui.typing == 1; activated => { Ui.typing = 1; } }
+                MenuItem { title: "All Tabs"; checkable: true; checked: Ui.typing == 2; activated => { Ui.typing = 2; } }
+            }
+            MenuSeparator { }
+            MenuItem { title: "Change Color Scheme..."; activated => { Data.act("schemes", 0); } }
+            MenuItem { title: "Properties"; activated => { Data.act("properties", 0); } }
+        }
+        HorizontalLayout {
+            padding-left: root.pane.left * 1px;
+            padding-right: root.pane.right * 1px + (Ui.scroll-bar ? 10px : 0px);
+            padding-top: root.pane.top * 1px;
+            padding-bottom: root.pane.bottom * 1px;
+            surface := TouchArea {
+                // Lines are drawn for the real pixels of the display, so they must start on one.
+                private property <length> snap-x: round(self.absolute-position.x / 1phx) * 1phx - self.absolute-position.x;
+                private property <length> snap-y: round(self.absolute-position.y / 1phx) * 1phx - self.absolute-position.y;
+                private property <float> wide: self.width / 1phx;
+                private property <float> tall: self.height / 1phx;
+                private property <float> at-x: (self.mouse-x - self.snap-x) / 1phx;
+                private property <float> at-y: (self.mouse-y - self.snap-y) / 1phx;
+                private property <int> group: root.group;
+                private property <int> button: 0;
+                private property <KeyboardModifiers> held;
+                function report() { if (self.wide > 0 && self.tall > 0) { Data.resized(root.group, self.wide, self.tall); } }
+                init => { self.report(); }
+                changed wide => { self.report(); }
+                changed tall => { self.report(); }
+                changed group => { self.report(); }
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+                mouse-cursor: root.pane.grabs ? MouseCursor.default : MouseCursor.text;
+                pointer-event(e) => {
+                    self.held = e.modifiers;
+                    if (e.kind == PointerEventKind.down) {
+                        input.focus();
+                        self.button = e.button == PointerEventButton.middle ? 1 : e.button == PointerEventButton.right ? 2 : 0;
+                        Data.mouse(root.pane.id, 0, self.button, self.at-x, self.at-y, e.modifiers);
+                    } else if (e.kind == PointerEventKind.up) {
+                        Data.mouse(root.pane.id, 1, self.button, self.at-x, self.at-y, e.modifiers);
+                    } else if (e.kind == PointerEventKind.move) {
+                        Data.mouse(root.pane.id, 2, self.button, self.at-x, self.at-y, e.modifiers);
+                    }
+                }
+                scroll-event(e) => {
+                    Data.wheel(root.pane.id, self.at-x, self.at-y, e.delta-y / 1px, e.modifiers);
+                    return accept;
+                }
+                // Selecting past the top or bottom keeps scrolling while the button is held.
+                Timer {
+                    interval: 50ms;
+                    running: surface.pressed && (surface.mouse-y < 0 || surface.mouse-y > surface.height);
+                    triggered => { Data.mouse(root.pane.id, 2, surface.button, surface.at-x, surface.at-y, surface.held); }
+                }
+                Rectangle {
+                    width: 100%;
+                    height: 100%;
+                    clip: true;
+                    for line[i] in root.pane.rows: Image {
+                        x: surface.snap-x;
+                        y: surface.snap-y + i * root.pane.cell-h-px * 1phx;
+                        width: root.pane.cols * root.pane.cell-w-px * 1phx;
+                        height: root.pane.cell-h-px * 1phx;
+                        source: line;
+                        image-fit: ImageFit.fill;
+                        image-rendering: ImageRendering.pixelated;
+                    }
+                    // Receives the keyboard. It stays empty, except while an input method composes text.
+                    input := TextInput {
+                        private property <int> grab: Ui.grab;
+                        private property <bool> wanted: root.focused;
+                        changed grab => { if (root.focused) { self.focus(); } }
+                        changed wanted => { if (self.wanted) { self.focus(); } }
+                        init => { if (root.focused) { self.focus(); Keys.holder = "terminal"; } Data.focused(root.group, self.has-focus); }
+                        changed has-focus => { if (self.has-focus) { Keys.holder = "terminal"; } Data.focused(root.group, self.has-focus); }
+                        private property <int> back: Keys.ended;
+                        changed back => { if (root.focused && Keys.holder == "terminal") { self.focus(); } }
+                        // It has to stay in view, also when the cursor is scrolled away:
+                        // Slint takes the keyboard from an item that is out of sight.
+                        x: clamp(surface.snap-x + (root.pane.column - 1) * root.pane.cell-w-px * 1phx, 0px, max(0px, surface.width - 2px));
+                        y: clamp(surface.snap-y + root.pane.cursor-row * root.pane.cell-h-px * 1phx, 0px, max(0px, surface.height - self.height));
+                        width: max(self.preferred-width, 1px);
+                        height: root.pane.cell-h-px * 1phx;
+                        color: #ffffff;
+                        font-family: Theme.mono-font;
+                        font-size: 13px;
+                        text-cursor-width: 0px;
+                        vertical-alignment: center;
+                        accessible-label: "Type in \{root.pane.name}";
+                        key-pressed(e) => { Data.key(root.pane.id, e.text, e.modifiers); return accept; }
+                        edited => { Data.typed(root.pane.id, self.text); self.text = ""; }
+                    }
+                }
+            }
+        }
+    }
+    private property <bool> under: Ui.drag-x >= root.absolute-position.x && Ui.drag-x < root.absolute-position.x + root.width
+        && Ui.drag-y >= root.absolute-position.y && Ui.drag-y < root.absolute-position.y + root.height;
+    private property <int> dropped: Ui.dropped;
+    changed dropped => { if (root.under) { Data.files-dropped(root.pane.id); } }
+    if Ui.dragging && root.under: Rectangle {
+        width: 100%;
+        height: 100%;
+        border-width: 2px;
+        border-color: Theme.accent;
+        Rectangle {
+            // The other program draws its own picture at the pointer.
+            x: (root.width - self.width) / 2;
+            y: root.height - self.height - 16px;
+            width: min(320px, max(what.preferred-width, how.preferred-width) + 14px);
+            height: 38px;
+            background: Theme.dialog;
+            border-width: 1px;
+            border-color: Theme.edge;
+            what := Label { x: 7px; y: 1px; height: 18px; width: parent.width - 14px; text: Ui.drag-text; }
+            how := Note { x: 7px; y: 19px; height: 17px; width: parent.width - 14px; text: Data.drop-note(root.pane.id); }
+        }
+    }
+    if root.pane.moving != "": Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 16px;
+        width: min(root.width - 32px, 400px);
+        height: 74px;
+        background: Theme.hull;
+        border-width: 1px;
+        border-color: Theme.edge;
+        border-radius: 3px;
+        drop-shadow-blur: 10px;
+        drop-shadow-color: #00000060;
+        accessible-role: groupbox;
+        accessible-label: "File transfer";
+        VerticalLayout {
+            padding: 10px;
+            spacing: 5px;
+            HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 3px;
+                    Label { text: root.pane.moving; overflow: elide; }
+                    Note { text: root.pane.moving-note; }
+                }
+                VerticalLayout { alignment: center; Btn { text: "Cancel"; clicked => { Data.act("modem-stop", root.pane.id); } } }
+            }
+            Rectangle {
+                height: 8px;
+                background: Theme.field;
+                border-width: 1px;
+                border-color: Theme.edge;
+                clip: true;
+                Rectangle {
+                    private property <bool> unknown: root.pane.moving-part < 0;
+                    x: self.unknown ? (parent.width - self.width) * abs(mod(animation-tick() / 2s, 2) - 1) : 1px;
+                    y: 1px;
+                    height: 6px;
+                    width: self.unknown ? parent.width / 4 : (parent.width - 2px) * root.pane.moving-part;
+                    background: Theme.accent;
+                }
+            }
+        }
+    }
+    slider := Rectangle {
+        visible: Ui.scroll-bar;
+        x: root.width - 15px;
+        width: 15px;
+        height: root.height;
+        background: Theme.hull;
+        private property <int> visible-lines: max(1, root.pane.rows.length);
+        private property <float> part: self.visible-lines / (self.visible-lines + root.pane.history);
+        private property <length> track: self.height - 30px;
+        private property <length> size: max(24px, self.track * self.part);
+        private property <length> room: max(1px, self.track - self.size);
+        bar := Rectangle {
+            y: 15px;
+            height: slider.track;
+            drag := TouchArea {
+                private property <length> start;
+                function go(y: length) { Data.scroll-to(root.pane.id, round((1 - clamp(y / slider.room, 0, 1)) * root.pane.history)); }
+                enabled: root.pane.history > 0;
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down) {
+                        if (self.mouse-y < thumb.y || self.mouse-y > thumb.y + thumb.height) { self.go(self.mouse-y - slider.size / 2); self.start = slider.size / 2; }
+                        else { self.start = self.mouse-y - thumb.y; }
+                    }
+                }
+                moved => { self.go(self.mouse-y - self.start); }
+            }
+            thumb := Rectangle {
+                x: 1px;
+                width: 13px;
+                y: slider.room * (1 - root.pane.offset / max(1, root.pane.history));
+                height: slider.size;
+                visible: root.pane.history > 0;
+                background: drag.pressed ? Theme.soft : drag.has-hover ? Theme.edge : Theme.press;
+            }
+        }
+        for down in [false, true]: Press {
+            x: 0px;
+            y: down ? parent.height - 15px : 0px;
+            width: 15px;
+            height: 15px;
+            tabbed: false;
+            label: down ? "One line down" : "One line up";
+            enabled: root.pane.history > 0;
+            background: self.hover ? Theme.hover : transparent;
+            clicked => { Data.scroll-to(root.pane.id, clamp(root.pane.offset + (down ? -1 : 1), 0, root.pane.history)); }
+            Icon { width: 10px; height: 10px; source: down ? Icons.spin-down : Icons.spin-up; opacity: parent.enabled ? 0.8 : 0.3; }
+        }
+    }
+}
+
+// What a new tab shows.
+component StartPage inherits Rectangle {
+    in property <bool> focused;
+    in property <int> group;
+    private property <int> chosen: -1;
+    private property <int> grab: Ui.grab;
+    background: Theme.field;
+    changed grab => { if (root.focused) { quick.take-focus(); } }
+    init => { if (root.focused) { quick.take-focus(); } }
+    TouchArea { clicked => { quick.take-focus(); } }
+    VerticalLayout {
+        padding: 38px;
+        padding-top: 34px;
+        spacing: 11px;
+        alignment: start;
+        Text { text: "Quick Start"; font-size: 24px; font-weight: 500; color: Theme.text; horizontal-alignment: left; }
+        Note { text: "Type an address such as user@host:port, or choose a session you have saved."; }
+        HorizontalLayout {
+            alignment: start;
+            height: 26px;
+            spacing: 6px;
+            quick := Field {
+                width: 330px;
+                height: 26px;
+                label: "Quick start";
+                placeholder: "ssh user@host";
+                drop: true;
+                choices: Data.addresses;
+                picked(i) => { self.text = Data.addresses[i]; Data.connect(Data.addresses[i]); }
+                accepted(t) => { Data.connect(t); }
+                changed has-focus => { Data.focused(root.group, self.has-focus); }
+            }
+            Btn { height: 26px; text: "Connect"; main: true; enabled: quick.text != ""; clicked => { Data.connect(quick.text); } }
+        }
+        Rectangle { height: 5px; }
+        for item in [
+            { icon: Icons.new, text: "Create a new session", act: "new" },
+            { icon: Icons.open, text: "Open the list of sessions", act: "open" },
+            { icon: Icons.run, text: "Start Local Shell", act: "shell" },
+        ]: HorizontalLayout {
+            alignment: start;
+            Press {
+                height: 23px;
+                label: item.text;
+                clicked => { Data.act(item.act, 0); }
+                HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout { alignment: center; Icon { source: item.icon; colorize: Theme.accent; } }
+                    Text { text: item.text; color: Theme.note; font-size: Theme.body; vertical-alignment: center; }
+                }
+                if self.hover || self.has-focus: Rectangle { x: 24px; y: 20px; width: parent.width - 24px; height: 1px; background: Theme.note; }
+            }
+        }
+        if Data.recent.length > 0: Rectangle { height: 8px; }
+        if Data.recent.length > 0: Text { text: "Recent sessions"; font-size: 15px; font-weight: 600; color: Theme.text; horizontal-alignment: left; }
+        for r in Data.recent: HorizontalLayout {
+            alignment: start;
+            entry := Press {
+                height: 21px;
+                label: r.name;
+                clicked => { Data.open(r.id); }
+                HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout { alignment: center; Picture { source: r.kind == 1 ? Icons.session-files : Icons.session; } }
+                    Text { text: r.name; color: entry.hover ? Theme.note : Theme.text; font-size: Theme.body; vertical-alignment: center; }
+                }
+            }
+        }
+    }
+}
+
+component GroupView inherits Rectangle {
+    in property <Group> group;
+    in property <Pane> pane;
+    in property <bool> focused;
+    callback carried(int, length, length);
+    private property <int> menu-tab;
+    background: Theme.hull;
+    clip: true;
+    VerticalLayout {
+        if !Ui.full-screen && Ui.tab-strip: strip := TabStrip {
+            tabs: root.group.tabs;
+            current: root.group.current;
+            focused: root.focused && (Keys.holder == "terminal" || Keys.holder == "Quick start");
+            numbers: Ui.numbers;
+            dots: Ui.dots;
+            plus: Ui.plus;
+            widest: Ui.tab-width;
+            pick(i) => { Data.select-tab(root.group.id, i); }
+            close(id) => { Data.tab-act("close", id); }
+            add => { Data.tab-act("new", root.group.id); }
+            menu(id, x, y) => { root.menu-tab = id; tab-menu.show({ x: x, y: y }); }
+            moved(id, to) => { Data.drag-tab(id, to); }
+            doubled(id) => { Data.tab-act("double", id); }
+            loose: true;
+            carried(id, x, y) => { root.carried(id, x, y); }
+            dropped(there) => { Data.drop-tab(there); }
+            listed(x) => { tab-list.show({ x: x, y: self.height }); }
+        }
+        if root.group.start: StartPage { focused: root.focused; group: root.group.id; }
+        if !root.group.start: TerminalPane { pane: root.pane; group: root.group.id; focused: root.focused; }
+    }
+    tab-list := ContextMenuArea {
+        enabled: false;
+        width: 0px;
+        height: 0px;
+        x: 0px;
+        y: 0px;
+        Menu { for t[i] in root.group.tabs: MenuItem { title: "\{t.number} \{t.title}"; checkable: true; checked: i == root.group.current; activated => { Data.select-tab(root.group.id, i); } } }
+    }
+    tab-menu := ContextMenuArea {
+        enabled: false;
+        width: 0px;
+        height: 0px;
+        x: 0px;
+        y: 0px;
+        Menu {
+            MenuItem { title: "New Tab"; activated => { Data.tab-act("new", root.group.id); } }
+            Menu {
+                title: "New Tab Group";
+                MenuItem { title: "Right"; activated => { Data.tab-act("group-right", root.menu-tab); } }
+                MenuItem { title: "Bottom"; activated => { Data.tab-act("group-bottom", root.menu-tab); } }
+                MenuItem { title: "Top"; activated => { Data.tab-act("group-top", root.menu-tab); } }
+                MenuItem { title: "Left"; activated => { Data.tab-act("group-left", root.menu-tab); } }
+            }
+            Menu {
+                title: "Arrange";
+                MenuItem { title: "Tile"; activated => { Data.act("arrange", 0); } }
+                MenuItem { title: "Horizontally"; activated => { Data.act("arrange", 1); } }
+                MenuItem { title: "Vertically"; activated => { Data.act("arrange", 2); } }
+                MenuItem { title: "Merge All Tab Groups"; activated => { Data.act("arrange", 3); } }
+            }
+            MenuSeparator { }
+            MenuItem { title: "Tab to Window"; activated => { Data.tab-act("window", root.menu-tab); } }
+            MenuItem { title: "Split Vertically"; activated => { Data.tab-act("split-right", root.menu-tab); } }
+            MenuItem { title: "Split Horizontally"; activated => { Data.tab-act("split-bottom", root.menu-tab); } }
+            MenuSeparator { }
+            MenuItem { title: "Reconnect"; activated => { Data.tab-act("reconnect", root.menu-tab); } }
+            MenuItem { title: "Duplicate Session"; activated => { Data.tab-act("duplicate", root.menu-tab); } }
+            MenuItem { title: "Duplicate SSH Channel"; activated => { Data.tab-act("duplicate-channel", root.menu-tab); } }
+            MenuSeparator { }
+            MenuItem { title: "Close"; activated => { Data.tab-act("close", root.menu-tab); } }
+            MenuSeparator { }
+            MenuItem { title: "Lock"; activated => { Data.tab-act("lock", root.menu-tab); } }
+            MenuItem { title: "Close This Tab Group"; activated => { Data.tab-act("close-group", root.menu-tab); } }
+            MenuItem { title: "Close Tabs to the Right"; activated => { Data.tab-act("close-right", root.menu-tab); } }
+            MenuItem { title: "Close All Local Tabs"; activated => { Data.tab-act("close-local", root.menu-tab); } }
+            MenuItem { title: "Close Other Tabs"; activated => { Data.tab-act("close-others", root.menu-tab); } }
+            MenuItem { title: "Close All Tabs"; activated => { Data.tab-act("close-all", root.menu-tab); } }
+            MenuSeparator { }
+            MenuItem { title: "Rename..."; activated => { Data.tab-act("rename", root.menu-tab); } }
+            MenuItem { title: "Show New Tab Button"; checkable: true; checked: Ui.plus; activated => { Ui.plus = !Ui.plus; Data.view-changed(); } }
+            MenuItem { title: "Show Numbers"; checkable: true; checked: Ui.numbers; activated => { Ui.numbers = !Ui.numbers; Data.view-changed(); } }
+            MenuItem { title: "Show Terminal Title"; checkable: true; checked: Ui.titles; activated => { Ui.titles = !Ui.titles; Data.view-changed(); } }
+            MenuItem { title: "Show Status Icon"; checkable: true; checked: Ui.dots; activated => { Ui.dots = !Ui.dots; Data.view-changed(); } }
+            Menu {
+                title: "Max Tab Width";
+                MenuItem { title: "Small"; activated => { Ui.tab-width = 110px; Data.view-changed(); } }
+                MenuItem { title: "Medium"; activated => { Ui.tab-width = 180px; Data.view-changed(); } }
+                MenuItem { title: "Large"; activated => { Ui.tab-width = 300px; Data.view-changed(); } }
+            }
+            Menu {
+                title: "Set Color";
+                MenuItem { title: "Default"; activated => { Data.tab-act("color-0", root.menu-tab); } }
+                MenuItem { title: "Red"; activated => { Data.tab-act("color-1", root.menu-tab); } }
+                MenuItem { title: "Purple"; activated => { Data.tab-act("color-2", root.menu-tab); } }
+                MenuItem { title: "Yellow"; activated => { Data.tab-act("color-3", root.menu-tab); } }
+                MenuItem { title: "Green"; activated => { Data.tab-act("color-4", root.menu-tab); } }
+            }
+        }
+    }
+}
+
+// All tab groups, and the lines between them.
+export component Workspace inherits Rectangle {
+    background: Theme.hull;
+    clip: true;
+    for g[i] in Data.groups: GroupView {
+        x: g.x * root.width + (g.x > 0 ? 2px : 0px);
+        y: g.y * root.height + (g.y > 0 ? 2px : 0px);
+        width: g.w * root.width - (g.x > 0 ? 2px : 0px) - (g.x + g.w < 0.999 ? 2px : 0px);
+        height: g.h * root.height - (g.y > 0 ? 2px : 0px) - (g.y + g.h < 0.999 ? 2px : 0px);
+        group: g;
+        pane: Data.panes[i];
+        focused: Data.focus == g.id;
+        carried(id, x, y) => {
+            Data.carry-tab(id, (x - root.absolute-position.x) / root.width, (y - root.absolute-position.y) / root.height, 25px / root.height, x, y);
+        }
+    }
+    for s in Data.splits: Rectangle {
+        // `across` lies between left and right.
+        x: s.x * root.width - (s.across ? 2px : 0px);
+        y: s.y * root.height - (s.across ? 0px : 2px);
+        width: s.across ? 4px : s.w * root.width;
+        height: s.across ? s.h * root.height : 4px;
+        TouchArea {
+            mouse-cursor: s.across ? MouseCursor.ew-resize : MouseCursor.ns-resize;
+            moved => { Data.split-moved(s.id, s.across ? (parent.x + self.mouse-x) / root.width : (parent.y + self.mouse-y) / root.height); }
+        }
+    }
+    // The room that a dragged tab would take
+    if Data.goal.shown: Rectangle {
+        x: Data.goal.x * root.width;
+        y: Data.goal.y * root.height;
+        width: Data.goal.w * root.width;
+        height: Data.goal.h * root.height;
+        background: Theme.accent;
+    }
+}

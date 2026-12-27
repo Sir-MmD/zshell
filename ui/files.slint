@@ -1,0 +1,916 @@
+// The main window of Zftp.
+import { ListView, Palette, ScrollView } from "std-widgets.slint";
+import { Theme, Icons, Keys, MenuWatch } from "theme.slint";
+import { Files, Fui, Side, FileRow, Tab, Job } from "data.slint";
+import { Btn, Check, Column, Combo, Field, Icon, IconBtn, Label, Note, Picture, Press, Room, Rule1, StateDot, TabHead, Upright } from "parts.slint";
+import { Bar, Cell, EdgeTabs, LinksBar, LockPane, PaneTitle, Peek, Sash, SessionPane, TabStrip, ToolBtn, ToolGap, TreeLines, TreeName } from "common.slint";
+
+component FilesButtons inherits Bar {
+    ToolBtn { icon: Icons.new; label: "New"; clicked => { Files.act("new", 0); } }
+    open-menu := ContextMenuArea {
+        enabled: false;
+        width: 38px;
+        Menu {
+            for r in Files.recent: MenuItem { title: r.name; activated => { Files.open(r.id); } }
+            MenuItem { title: "Open..."; activated => { Files.act("open", 0); } }
+        }
+        ToolBtn { icon: Icons.open; label: "Open"; arrow: true; clicked => { Files.act("open", 0); } dropped => { open-menu.show({ x: 0px, y: 28px }); } }
+    }
+    ToolGap { }
+    ToolBtn { icon: Icons.unlink; label: "Disconnect"; enabled: Files.connected; clicked => { Files.act("disconnect", 0); } }
+    ToolBtn { icon: Icons.relink; label: "Reconnect"; enabled: Files.remote && !Files.connected; clicked => { Files.act("reconnect", 0); } }
+    ToolGap { }
+    props-menu := ContextMenuArea {
+        enabled: false;
+        width: 38px;
+        Menu {
+            MenuItem { title: "Default Session..."; activated => { Files.act("properties", 1); } }
+            MenuItem { title: "Current Session..."; enabled: Files.remote; activated => { Files.act("properties", 0); } }
+        }
+        ToolBtn { icon: Icons.props; label: "Properties"; arrow: true; clicked => { Files.act("properties", 0); } dropped => { props-menu.show({ x: 0px, y: 28px }); } }
+    }
+    run-menu := ContextMenuArea {
+        enabled: false;
+        width: 38px;
+        Menu {
+            MenuItem { title: "Open"; activated => { Files.side-act("run", Files.focus, 0); } }
+            MenuItem { title: "Edit"; activated => { Files.side-act("edit", Files.focus, 0); } }
+        }
+        ToolBtn { icon: Icons.run; label: "Run"; arrow: true; clicked => { Files.side-act("run", Files.focus, 0); } dropped => { run-menu.show({ x: 0px, y: 28px }); } }
+    }
+    ToolGap { }
+    ToolBtn { icon: Icons.put-left; label: "Transfer to Left"; clicked => { Files.act("to-left", 0); } }
+    ToolBtn { icon: Icons.put-right; label: "Transfer to Right"; clicked => { Files.act("to-right", 0); } }
+    ToolGap { }
+    ToolBtn { icon: Icons.copy; label: "Copy"; clicked => { Files.side-act("copy", Files.focus, 0); } }
+    ToolBtn { icon: Icons.paste; label: "Paste"; clicked => { Files.side-act("paste", Files.focus, 0); } }
+    view-menu := ContextMenuArea {
+        enabled: false;
+        width: 38px;
+        Menu {
+            MenuItem { title: "Large Icon"; activated => { Files.side-act("view", Files.focus, 2); } }
+            MenuItem { title: "Small Icon"; activated => { Files.side-act("view", Files.focus, 3); } }
+            MenuItem { title: "List"; activated => { Files.side-act("view", Files.focus, 1); } }
+            MenuItem { title: "Details"; activated => { Files.side-act("view", Files.focus, 0); } }
+        }
+        ToolBtn { icon: Icons.view; label: "View Type"; arrow: true; clicked => { view-menu.show({ x: 0px, y: 28px }); } dropped => { view-menu.show({ x: 0px, y: 28px }); } }
+    }
+    code-menu := ContextMenuArea {
+        enabled: false;
+        width: 38px;
+        Menu {
+            for name[i] in Files.encodings: MenuItem { title: i == 0 ? "Unicode (UTF-8)" : name; enabled: Files.connected || Files.ftp || Files.remote; checkable: true; checked: Files.encoding == name; activated => { Files.act("encoding", i); } }
+        }
+        ToolBtn { icon: Icons.globe; label: "Encoding"; arrow: true; clicked => { code-menu.show({ x: 0px, y: 28px }); } dropped => { code-menu.show({ x: 0px, y: 28px }); } }
+    }
+    ToolGap { }
+    ToolBtn { icon: Icons.session; colored: true; label: "New Terminal"; clicked => { Files.act("terminal", 0); } }
+    ToolBtn { icon: Icons.session-files; colored: true; label: "New Local Tab"; clicked => { Files.act("local", 0); } }
+    ToolGap { }
+    ToolBtn { icon: Icons.refresh2; label: "Synchronize Folders"; clicked => { Files.act("sync", 0); } }
+    ToolBtn { icon: Icons.gear; label: "Options"; clicked => { Files.act("options", 0); } }
+    ToolGap { }
+    ToolBtn { icon: Icons.help; label: "About Zftp"; clicked => { Files.act("about", 0); } }
+    Rectangle { horizontal-stretch: 1; }
+    more-menu := ContextMenuArea {
+        enabled: false;
+        width: 21px;
+        Menu {
+            MenuItem { title: "Transfer Queue"; checkable: true; checked: Fui.pane-queue; activated => { Fui.pane-queue = !Fui.pane-queue; Files.view-changed(); } }
+            MenuItem { title: "Session Manager"; checkable: true; checked: Fui.pane-sessions; activated => { Fui.pane-sessions = !Fui.pane-sessions; Files.view-changed(); } }
+            MenuItem { title: "Options..."; activated => { Files.act("options", 0); } }
+        }
+        IconBtn { x: 0px; y: 4px; size: 21px; icon: Icons.more-v; label: "More"; clicked => { more-menu.show({ x: 0px, y: 28px }); } }
+    }
+}
+
+component FilesAddress inherits Bar {
+    private property <int> aim: Fui.to-address;
+    changed aim => { place.select-all(); }
+    function start() { Files.connect(place.text, who.text, pass.text); pass.text = ""; Fui.grab += 1; }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 3;
+        place := Field {
+            text <=> Files.address;
+            label: "Address";
+            frame: false;
+            icon: Icons.globe;
+            placeholder: "sftp://host:port";
+            drop: true;
+            choices: Files.addresses;
+            picked(i) => { Files.address = Files.addresses[i]; Files.connect(Files.address, "", ""); }
+            accepted => { root.start(); }
+        }
+    }
+    Rectangle { width: 2px; }
+    VerticalLayout { alignment: center; horizontal-stretch: 0; who := Field { frame: false; width: 140px; label: "User Name"; placeholder: "User Name"; accepted => { root.start(); } } }
+    Rectangle { width: 2px; }
+    VerticalLayout { alignment: center; horizontal-stretch: 0; pass := Field { frame: false; width: 140px; label: "Password"; placeholder: "Password"; secret: true; accepted => { root.start(); } } }
+}
+
+component FilePicture inherits Picture {
+    in property <int> kind;
+    source: kind <= 1 ? Icons.folder-blue : kind == 2 ? Icons.folder-link : kind == 4 ? Icons.paper-link : Icons.paper;
+}
+
+// One file, in any of the views. Can be dragged to the other side.
+component FileLine inherits Rectangle {
+    in property <FileRow> file;
+    in property <int> index;
+    in property <int> side;
+    in property <bool> active;
+    in property <bool> goal; // Files would go into this folder
+    callback pressed();
+    callback menu(length, length);
+    background: root.goal ? Theme.press : file.picked ? (root.active ? Theme.select : Theme.press) : line.has-hover ? Theme.hover.transparentize(60%) : transparent;
+    accessible-role: list-item;
+    accessible-label: file.name;
+    accessible-item-selected: file.picked;
+    accessible-action-default => { Files.enter(root.side, root.index); }
+    line := TouchArea {
+        private property <bool> left; // Only the left button drags files
+        private property <bool> late; // Several files are chosen, so a click only counts when the button is let go.
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                root.pressed();
+                self.left = e.button == PointerEventButton.left;
+                self.late = root.file.picked && !e.modifiers.control && !e.modifiers.shift;
+                if (!self.late) { Files.choose(root.side, root.index, e.modifiers.control, e.modifiers.shift); }
+                if (e.button == PointerEventButton.right) { root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+            } else if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left) {
+                if (Fui.dragging >= 0) { Fui.drop-from = Fui.dragging; Fui.dragging = -1; Fui.dropped += 1; }
+                else if (self.late) { Files.choose(root.side, root.index, false, false); }
+            } else if (e.kind == PointerEventKind.cancel) { Fui.dragging = -1; }
+        }
+        moved => {
+            if (!self.left) { return; }
+            if (Fui.dragging < 0 && root.file.kind != 0 && (abs(self.mouse-x - self.pressed-x) > 8px || abs(self.mouse-y - self.pressed-y) > 8px)) {
+                Fui.drag-text = root.file.name;
+                Fui.dragging = root.side;
+            }
+            Fui.drag-x = self.absolute-position.x + self.mouse-x;
+            Fui.drag-y = self.absolute-position.y + self.mouse-y;
+        }
+        double-clicked => { Files.enter(root.side, root.index); }
+    }
+    @children
+}
+
+component SideView inherits Rectangle {
+    in property <Side> side;
+    in property <bool> focused;
+    private property <int> menu-tab;
+    function menu-for(file: bool, x: length, y: length) { if (file) { file-menu.show({ x: x, y: y }); } else { space-menu.show({ x: x, y: y }); } }
+    private property <[length]> widths: [210px, 72px, 88px, 122px, 88px, 90px];
+    private property <length> total: widths[0] + widths[1] + widths[2] + widths[3] + (side.local ? 0px : widths[4] + widths[5]);
+    private property <bool> over: Fui.dragging >= 0 && root.under;
+    private property <int> grab: Fui.grab;
+    changed grab => { if (root.focused) { keys.focus(); } }
+    private property <int> dropped: Fui.dropped;
+    private property <bool> under: Fui.drag-x >= root.absolute-position.x && Fui.drag-x < root.absolute-position.x + root.width
+        && Fui.drag-y >= root.absolute-position.y && Fui.drag-y < root.absolute-position.y + root.height;
+    changed dropped => { if (self.under && Fui.drop-from != root.side.id) { Files.drop-on(Fui.drop-from, root.side.id, root.goal); } }
+    // How the views without columns are laid out. The list fills one column after the other, the icons one row after the other.
+    private property <length> cell-w: root.side.view == 2 ? 84px : 190px;
+    private property <length> cell-h: root.side.view == 2 ? 76px : 21px;
+    private property <bool> columns: root.side.view == 1;
+    private property <int> across: max(1, floor((empty.width - 14px) / root.cell-w));
+    private property <int> down: max(1, floor((empty.height - 18px) / root.cell-h));
+    private property <length> icons-x;
+    private property <length> icons-y;
+    // The row that is below the files being dragged
+    private property <int> goal: !root.under ? -1 : root.side.view == 0 ? floor((Fui.drag-y - table.absolute-position.y - table.content-y) / 19px)
+        : root.cell-at(floor((Fui.drag-x - empty.absolute-position.x - root.icons-x) / root.cell-w), floor((Fui.drag-y - empty.absolute-position.y - root.icons-y) / root.cell-h));
+    pure function cell-at(across: int, down: int) -> int {
+        return across < 0 || down < 0 || (root.columns ? down >= root.down : across >= root.across) ? -1 : root.columns ? across * root.down + down : down * root.across + across;
+    }
+    background: Theme.field;
+    clip: true;
+
+    file-menu := ContextMenuArea {
+        enabled: false;
+        width: 0px;
+        height: 0px;
+        x: 0px;
+        y: 0px;
+        Menu {
+            MenuItem { title: "Transfer"; icon: root.side.local ? Icons.to-right : Icons.to-left; activated => { Files.side-act("transfer", root.side.id, 0); } }
+            MenuItem { title: "Download to Default Folder"; enabled: !root.side.local; activated => { Files.side-act("download", root.side.id, 0); } }
+            MenuItem { title: "Queue"; activated => { Files.side-act("queue", root.side.id, 0); } }
+            MenuItem { title: "Open"; activated => { Files.side-act("run", root.side.id, 0); } }
+            MenuItem { title: "Edit"; activated => { Files.side-act("edit", root.side.id, 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Copy"; icon: Icons.copy; activated => { Files.side-act("copy", root.side.id, 0); } }
+            MenuItem { title: "Paste"; icon: Icons.paste; activated => { Files.side-act("paste", root.side.id, 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Copy Path"; activated => { Files.side-act("copy-path", root.side.id, 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Rename"; activated => { Files.side-act("rename", root.side.id, 0); } }
+            MenuItem { title: "Delete"; icon: Icons.trash; activated => { Files.side-act("delete", root.side.id, 0); } }
+            MenuItem { title: "Change Permissions..."; activated => { Files.side-act("access", root.side.id, 0); } }
+            MenuSeparator { }
+            Menu {
+                title: "New";
+                MenuItem { title: "Folder"; icon: Icons.folder-yellow; activated => { Files.side-act("new-folder", root.side.id, 0); } }
+                MenuItem { title: "File"; activated => { Files.side-act("new-file", root.side.id, 0); } }
+            }
+            MenuSeparator { }
+            MenuItem { title: "Properties"; activated => { Files.side-act("facts", root.side.id, 0); } }
+        }
+    }
+    space-menu := ContextMenuArea {
+        enabled: false;
+        width: 0px;
+        height: 0px;
+        x: 0px;
+        y: 0px;
+        Menu {
+            MenuItem { title: "Add to Bookmarks"; icon: Icons.bookmark; activated => { Files.side-act("mark", root.side.id, 0); } }
+            Menu {
+                title: "View";
+                MenuItem { title: "Large Icon"; checkable: true; checked: root.side.view == 2; activated => { Files.side-act("view", root.side.id, 2); } }
+                MenuItem { title: "Small Icon"; checkable: true; checked: root.side.view == 3; activated => { Files.side-act("view", root.side.id, 3); } }
+                MenuItem { title: "List"; checkable: true; checked: root.side.view == 1; activated => { Files.side-act("view", root.side.id, 1); } }
+                MenuItem { title: "Details"; checkable: true; checked: root.side.view == 0; activated => { Files.side-act("view", root.side.id, 0); } }
+            }
+            Menu {
+                title: "Arrange Icons by";
+                for c[i] in root.side.local ? ["Name", "Size", "Type", "Modified"] : ["Name", "Size", "Type", "Modified", "Attributes", "Owner"]: MenuItem { title: c; checkable: true; checked: i == root.side.sort; activated => { Files.sort(root.side.id, i); } }
+            }
+            MenuItem { title: "Select All"; activated => { Files.side-act("select-all", root.side.id, 0); } }
+            MenuItem { title: "Refresh"; icon: Icons.reload; activated => { Files.side-act("reload", root.side.id, 0); } }
+            MenuItem { title: "Find in Subfolders..."; icon: Icons.search; activated => { Files.side-act("find", root.side.id, 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Paste"; icon: Icons.paste; activated => { Files.side-act("paste", root.side.id, 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Copy Folder Path"; activated => { Files.side-act("copy-path", root.side.id, 0); } }
+            MenuSeparator { }
+            Menu {
+                title: "New";
+                MenuItem { title: "Folder"; icon: Icons.folder-yellow; activated => { Files.side-act("new-folder", root.side.id, 0); } }
+                MenuItem { title: "File"; activated => { Files.side-act("new-file", root.side.id, 0); } }
+            }
+            MenuSeparator { }
+            MenuItem { title: "Properties"; activated => { Files.side-act("facts", root.side.id, 0); } }
+        }
+    }
+    tab-menu := ContextMenuArea {
+        enabled: false;
+        width: 0px;
+        height: 0px;
+        x: 0px;
+        y: 0px;
+        Menu {
+            MenuItem { title: "New Local Tab"; activated => { Files.tab-act("local", root.menu-tab); } }
+            MenuItem { title: "Duplicate"; activated => { Files.tab-act("duplicate", root.menu-tab); } }
+            MenuItem { title: "Rename..."; activated => { Files.tab-act("rename", root.menu-tab); } }
+            MenuSeparator { }
+            MenuItem { title: "Reconnect"; enabled: !root.side.local; activated => { Files.tab-act("reconnect", root.menu-tab); } }
+            MenuItem { title: "Close"; activated => { Files.tab-act("close", root.menu-tab); } }
+            MenuItem { title: "Close All"; activated => { Files.tab-act("close-all", root.menu-tab); } }
+            MenuSeparator { }
+            MenuItem { title: "New Vertical Tab Group"; enabled: root.side.tabs.length > 1; activated => { Files.tab-act("group", root.menu-tab); } }
+            MenuItem { title: "Move to Next Tab Group"; activated => { Files.tab-act("next-group", root.menu-tab); } }
+            MenuItem { title: "Move to Previous Tab Group"; activated => { Files.tab-act("previous-group", root.menu-tab); } }
+        }
+    }
+    tab-list := ContextMenuArea {
+        enabled: false;
+        width: 0px;
+        height: 0px;
+        x: 0px;
+        y: 0px;
+        Menu { for t[i] in root.side.tabs: MenuItem { title: t.title; checkable: true; checked: i == root.side.current; activated => { Files.select-tab(root.side.id, i); } } }
+    }
+    back-list := ContextMenuArea {
+        enabled: false;
+        width: 0px;
+        height: 0px;
+        x: 0px;
+        y: 0px;
+        Menu { for h in root.side.history: MenuItem { title: h; activated => { Files.go(root.side.id, h); } } }
+    }
+    mark-list := ContextMenuArea {
+        enabled: false;
+        width: 0px;
+        height: 0px;
+        x: 0px;
+        y: 0px;
+        Menu {
+            MenuItem { title: "Add to Bookmarks"; activated => { Files.side-act("mark", root.side.id, 0); } }
+            MenuItem { title: "Remove This Folder"; activated => { Files.side-act("unmark", root.side.id, 0); } }
+            MenuSeparator { }
+            for h in root.side.marks: MenuItem { title: h; activated => { Files.go(root.side.id, h); } }
+        }
+    }
+
+    VerticalLayout {
+        TabStrip {
+            tabs: root.side.tabs;
+            current: root.side.current;
+            focused: root.focused;
+            numbers: false;
+            plus: false;
+            lists: false;
+            widest: 210px;
+            pick(i) => { Files.select-tab(root.side.id, i); }
+            close(id) => { Files.tab-act("close", id); }
+            add => { Files.side-act("local", root.side.id, 0); }
+            menu(id, x, y) => { root.menu-tab = id; tab-menu.show({ x: x, y: y }); }
+            moved(id, to) => { Files.tab-act("move-\{to}", id); }
+            doubled(id) => { Files.tab-act("double", id); }
+            listed(x) => { tab-list.show({ x: x, y: self.height }); }
+        }
+        Rectangle {
+            height: 28px;
+            background: Theme.hull;
+            HorizontalLayout {
+                padding: 2px;
+                spacing: 1px;
+                IconBtn { icon: Icons.back; label: "Back"; enabled: root.side.can-back; clicked => { Files.side-act("back", root.side.id, 0); } }
+                IconBtn { icon: Icons.forward; label: "Forward"; enabled: root.side.can-forward; clicked => { Files.side-act("forward", root.side.id, 0); } }
+                IconBtn { size: 14px; inner: 10px; height: 23px; icon: Icons.dropdown; label: "Folders visited"; enabled: root.side.history.length > 0; clicked => { back-list.show({ x: 48px, y: 52px }); } }
+                path := Field {
+                    text: root.side.path;
+                    label: "Path";
+                    icon: root.side.local ? Icons.computer : Icons.folder-blue;
+                    painted: !root.side.local;
+                    drop: true;
+                    choices: root.side.history;
+                    accepted(t) => { Files.go(root.side.id, t); }
+                    picked(i) => { Files.go(root.side.id, root.side.history[i]); }
+                    left => { self.text = root.side.path; }
+                }
+                IconBtn { icon: Icons.bookmark; label: "Bookmarks"; clicked => { mark-list.show({ x: root.width - 100px, y: 52px }); } }
+                IconBtn { icon: Icons.folder-up; label: "Up"; clicked => { Files.side-act("up", root.side.id, 0); } }
+                IconBtn { icon: Icons.reload; label: "Refresh"; clicked => { Files.side-act("reload", root.side.id, 0); } }
+            }
+        }
+        // The path field forgets its link to the model once somebody types in it.
+        Rectangle {
+            height: 0px;
+            private property <string> now: root.side.path;
+            changed now => { path.text = self.now; }
+        }
+        keys := FocusScope {
+            vertical-stretch: 1;
+            key-pressed(e) => { return Files.key(root.side.id, e.text, e.modifiers) ? accept : reject; }
+            private property <int> back: Keys.ended;
+            changed back => { if (root.focused && Keys.holder == "side") { self.focus(); } }
+            changed has-focus => {
+                if (self.has-focus) { Keys.holder = "side"; }
+                if (self.has-focus && !root.focused) { Files.side-act("focus", root.side.id, 0); }
+            }
+            private property <int> cursor: root.side.cursor;
+            changed cursor => {
+                if (root.side.view == 0 && self.cursor >= 0) {
+                    if (self.cursor * 19px + table.content-y < 0px) { table.content-y = -self.cursor * 19px; }
+                    if ((self.cursor + 1) * 19px + table.content-y > table.visible-height) { table.content-y = table.visible-height - (self.cursor + 1) * 19px; }
+                }
+            }
+            Rectangle {
+                width: 100%;
+                height: 100%;
+                clip: true;
+                empty := TouchArea {
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down) {
+                            keys.focus();
+                            Files.choose(root.side.id, -1, false, false);
+                            if (e.button == PointerEventButton.right) { space-menu.show({ x: self.absolute-position.x - root.absolute-position.x + self.mouse-x, y: self.absolute-position.y - root.absolute-position.y + self.mouse-y }); }
+                        }
+                    }
+                }
+                heads := HorizontalLayout {
+                    visible: root.side.view == 0;
+                    x: table.content-x;
+                    y: 0px;
+                    height: root.side.view == 0 ? 21px : 0px;
+                    width: root.total;
+                    alignment: start;
+                    for c[i] in root.side.local ? ["Name", "Size", "Type", "Modified"] : ["Name", "Size", "Type", "Modified", "Attributes", "Owner"]: Column {
+                        title: c;
+                        right: i == 1;
+                        size: root.widths[i]; resized(w) => { root.widths[i] = w; }
+                        sorted: root.side.sort != i ? 0 : root.side.down ? 2 : 1;
+                        clicked => { Files.sort(root.side.id, i); }
+                    }
+                }
+                table := ListView {
+                    y: 21px;
+                    width: 100%;
+                    height: root.side.view == 0 ? parent.height - 21px : 0px;
+                    visible: root.side.view == 0;
+                    content-width: max(self.visible-width, root.total);
+                    for f[i] in root.side.rows: FileLine {
+                        height: 19px;
+                        file: f;
+                        index: i;
+                        side: root.side.id;
+                        active: root.focused;
+                        goal: root.over && Fui.dragging != root.side.id && root.goal == i && (f.kind == 1 || f.kind == 2);
+                        pressed => { keys.focus(); }
+                        menu(x, y) => { root.menu-for(f.kind != 0, x - root.absolute-position.x, y - root.absolute-position.y); }
+                        HorizontalLayout {
+                            alignment: start;
+                            HorizontalLayout {
+                                width: root.widths[0];
+                                padding-left: 5px;
+                                spacing: 5px;
+                                VerticalLayout { alignment: center; FilePicture { kind: f.kind; opacity: f.cut ? 0.5 : 1; } }
+                                Label { text: f.name; horizontal-stretch: 1; }
+                            }
+                            for c[k] in f.cells: Rectangle {
+                                width: root.widths[k + 1];
+                                Label { x: 5px; width: parent.width - 12px; height: 100%; text: c; horizontal-alignment: k == 0 ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; }
+                            }
+                        }
+                    }
+                }
+                if root.side.view != 0: icons := ScrollView {
+                    width: 100%;
+                    height: 100%;
+                    content-x <=> root.icons-x;
+                    content-y <=> root.icons-y;
+                    content-width: root.columns ? max(self.width - 14px, ceil(root.side.rows.length / root.down) * root.cell-w + 6px) : self.width - 14px;
+                    content-height: root.columns ? self.height - 14px : ceil(root.side.rows.length / root.across) * root.cell-h + 6px;
+                    for f[i] in root.side.rows: FileLine {
+                        x: (root.columns ? floor(i / root.down) : mod(i, root.across)) * root.cell-w + 2px;
+                        y: (root.columns ? mod(i, root.down) : floor(i / root.across)) * root.cell-h + 2px;
+                        width: root.cell-w - 3px;
+                        height: root.cell-h - 1px;
+                        file: f;
+                        index: i;
+                        side: root.side.id;
+                        active: root.focused;
+                        goal: root.over && Fui.dragging != root.side.id && root.goal == i && (f.kind == 1 || f.kind == 2);
+                        pressed => { keys.focus(); }
+                        menu(x, y) => { root.menu-for(f.kind != 0, x - root.absolute-position.x, y - root.absolute-position.y); }
+                        if root.side.view == 2: FilePicture { x: (parent.width - self.width) / 2; y: 5px; width: 34px; height: 34px; kind: f.kind; }
+                        if root.side.view == 2: Text { x: 2px; y: 42px; width: parent.width - 4px; height: 30px; text: f.name; font-size: 11px; color: Theme.text; horizontal-alignment: center; wrap: char-wrap; overflow: elide; }
+                        if root.side.view != 2: FilePicture { x: 3px; y: 2px; kind: f.kind; }
+                        if root.side.view != 2: Label { x: 23px; width: parent.width - 26px; height: 100%; text: f.name; }
+                    }
+                }
+                if root.side.note != "": Rectangle {
+                    y: 40px;
+                    height: hint.preferred-height + 16px;
+                    hint := Text { x: 24px; y: 8px; width: parent.width - 48px; text: root.side.note; wrap: word-wrap; horizontal-alignment: center; color: root.side.state == 2 ? Theme.bad : Theme.soft; font-size: Theme.body; }
+                }
+                if root.side.state >= 2: Btn { x: (parent.width - self.width) / 2; y: 100px; width: 90px; text: "Reconnect"; clicked => { Files.side-act("reconnect", root.side.id, 0); } }
+                // The small filter at the lower right
+                if root.side.filtering: Rectangle {
+                    x: parent.width - self.width - 16px;
+                    y: parent.height - self.height - 4px;
+                    width: min(270px, parent.width - 24px);
+                    height: 30px;
+                    background: Theme.dialog;
+                    border-width: 1px;
+                    border-color: Theme.edge;
+                    HorizontalLayout {
+                        padding: 3px;
+                        spacing: 3px;
+                        FocusScope {
+                            focus-on-click: false;
+                            focus-on-tab-navigation: false;
+                            key-pressed(e) => { if (e.text == Key.Escape) { Files.side-act("filter", root.side.id, 0); keys.focus(); return accept; } return reject; }
+                            wanted := Field { width: 100%; label: "Filter"; placeholder: "Show only names with this"; init => { self.take-focus(); } edited(t) => { Files.narrow(root.side.id, t); } accepted => { keys.focus(); } }
+                        }
+                        VerticalLayout { alignment: center; IconBtn { size: 20px; inner: 12px; icon: Icons.close; label: "Close"; clicked => { Files.side-act("filter", root.side.id, 0); keys.focus(); } } }
+                    }
+                }
+                if root.over && Fui.dragging != root.side.id: Rectangle { width: 100%; height: 100%; border-width: 2px; border-color: Theme.accent; }
+            }
+        }
+    }
+    // The side that has the keyboard is framed.
+    Rectangle { y: 23px; height: parent.height - 23px; border-width: 1px; border-color: root.focused ? Theme.accent : Theme.idle; }
+}
+
+component QueuePane inherits Rectangle {
+    in-out property <[length]> widths: [150px, 80px, 90px, 74px, 170px, 24px, 170px, 78px, 74px, 74px];
+    private property <length> all: widths[0] + widths[1] + widths[2] + widths[3] + widths[4] + widths[5] + widths[6] + widths[7] + widths[8] + widths[9];
+    background: Theme.field;
+    // Shown by the rows: the row under the pointer has to be chosen first.
+    menu := ContextMenuArea {
+        enabled: false;
+        Menu {
+            MenuItem { title: "Open"; activated => { Files.job-act("open", 0); } }
+            MenuItem { title: "Open Folder"; activated => { Files.job-act("folder", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Transfer Now"; activated => { Files.job-act("now", 0); } }
+            MenuItem { title: "Pause"; activated => { Files.job-act("pause", 0); } }
+            MenuItem { title: "Pause All"; activated => { Files.job-act("pause-all", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Resume"; activated => { Files.job-act("resume", 0); } }
+            MenuItem { title: "Resume All"; activated => { Files.job-act("resume-all", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Remove"; activated => { Files.job-act("remove", 0); } }
+            MenuItem { title: "Remove All"; activated => { Files.job-act("remove-all", 0); } }
+            MenuItem { title: "Remove Finished"; activated => { Files.job-act("remove-done", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Retry All Failed"; activated => { Files.job-act("retry-all", 0); } }
+            MenuItem { title: "Retransfer"; activated => { Files.job-act("again", 0); } }
+            MenuItem { title: "Status..."; activated => { Files.job-act("status", 0); } }
+            MenuSeparator { }
+            Menu {
+                title: "After All Transfers";
+                for n[i] in ["Do Nothing", "Disconnect", "Exit"]: MenuItem { title: n; checkable: true; checked: Files.after == i; activated => { Files.job-act("after", i); } }
+            }
+        }
+        HorizontalLayout {
+            x: list.content-x;
+            y: 0px;
+            width: root.all;
+            height: 21px;
+            alignment: start;
+            for c[i] in ["Name", "Status", "Progress", "Size", "Local Path", "<->", "Remote Path", "Speed", "Estimated", "Elapsed"]: Column { title: c; size: root.widths[i]; resized(w) => { root.widths[i] = w; } }
+        }
+        TouchArea { pointer-event(e) => { if (e.kind == PointerEventKind.down) { Files.job-pick(-1, false, false); if (e.button == PointerEventButton.right) { menu.show({ x: self.absolute-position.x - menu.absolute-position.x + self.mouse-x, y: self.absolute-position.y - menu.absolute-position.y + self.mouse-y }); } } } }
+        list := ListView {
+            y: 21px;
+            width: 100%;
+            height: parent.height - 21px;
+            content-width: max(self.visible-width, root.all);
+            for j[i] in Files.jobs: Rectangle {
+                height: 19px;
+                background: j.picked ? Theme.select : over.has-hover ? Theme.hover.transparentize(60%) : transparent;
+                accessible-role: list-item;
+                accessible-label: j.cells[0];
+                over := TouchArea {
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down) {
+                            if (e.button != PointerEventButton.right || !j.picked) { Files.job-pick(i, e.modifiers.control, e.modifiers.shift); }
+                            if (e.button == PointerEventButton.right) { menu.show({ x: self.absolute-position.x - menu.absolute-position.x + self.mouse-x, y: self.absolute-position.y - menu.absolute-position.y + self.mouse-y }); }
+                        }
+                    }
+                    double-clicked => { Files.job-act(j.state == 1 ? "pause" : "now", 0); }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    for c[k] in j.cells: Rectangle {
+                        width: root.widths[k];
+                        clip: true;
+                        if k != 2 && k != 5: Label { x: 5px; width: parent.width - 10px; height: 100%; text: c; color: k == 1 && j.state == 4 ? Theme.bad : Theme.text; horizontal-alignment: k == 3 || k >= 7 ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; }
+                        if k == 2: Rectangle {
+                            x: 4px;
+                            y: 3px;
+                            width: parent.width - 12px;
+                            height: 13px;
+                            background: Theme.hull;
+                            border-width: 1px;
+                            border-color: Theme.line;
+                            Rectangle { x: 1px; y: 1px; width: (parent.width - 2px) * j.part; height: parent.height - 2px; background: j.state == 4 ? Theme.bad.transparentize(40%) : j.state == 2 ? Theme.idle.transparentize(30%) : Theme.good.transparentize(35%); }
+                            Text { width: 100%; height: 100%; text: "\{floor(j.part * 100)}%"; font-size: 10px; color: Theme.text; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                        if k == 5: Icon { x: 3px; width: 14px; height: 14px; source: j.up ? Icons.to-right : Icons.to-left; colorize: j.up ? Theme.accent : Theme.good; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component LogPane inherits Rectangle {
+    background: Theme.field;
+    private property <int> count: Files.log.length;
+    function to-end() { list.content-y = min(0px, list.visible-height - root.count * 18px); }
+    changed count => { root.to-end(); }
+    // Once it has its size: the pane is made anew each time it is shown.
+    Timer { interval: 30ms; running: true; triggered => { self.running = false; root.to-end(); } }
+    list := ListView {
+        width: 100%;
+        height: 100%;
+        for l in Files.log: Label { x: 6px; height: 18px; width: list.visible-width - 8px; text: l; }
+    }
+}
+
+// The folders of the tab in front, as a tree.
+component FolderTree inherits Rectangle {
+    out property <bool> busy: keys.has-focus;
+    background: Theme.field;
+    VerticalLayout {
+        PaneTitle { title: "Folder Tree"; pins: true; pinned: Fui.left-pin; active: root.busy; pin => { Fui.grab += 1; Fui.left-peek = false; Fui.left-pin = !Fui.left-pin; Files.view-changed(); } close => { Fui.grab += 1; Files.act("tree", 0); } }
+        keys := FocusScope {
+            vertical-stretch: 1;
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            private property <int> back: Keys.ended;
+            changed has-focus => { if (self.has-focus) { Keys.holder = "folders"; } }
+            changed back => { if (Keys.holder == "folders") { self.focus(); } }
+            key-pressed(e) => {
+                if (e.modifiers.alt || e.modifiers.control || Files.folder-row < 0) { return reject; }
+                if (e.text == Key.UpArrow) { if (Files.folder-row > 0) { Files.folder-act("go", Files.folder-row - 1); } return accept; }
+                if (e.text == Key.DownArrow) { if (Files.folder-row < Files.folders.length - 1) { Files.folder-act("go", Files.folder-row + 1); } return accept; }
+                if (e.text == Key.LeftArrow) { Files.folder-act("left", Files.folder-row); return accept; }
+                if (e.text == Key.RightArrow) { Files.folder-act("right", Files.folder-row); return accept; }
+                if (e.text == Key.Escape || e.text == Key.Return) { Fui.grab += 1; return accept; }
+                return reject;
+            }
+            list := ListView {
+                private property <int> at: Files.folder-row;
+                changed at => {
+                    if (self.at >= 0 && self.content-y + self.at * Theme.row < 0px) { self.content-y = -self.at * Theme.row; }
+                    if (self.content-y + (self.at + 1) * Theme.row > self.visible-height) { self.content-y = self.visible-height - (self.at + 1) * Theme.row; }
+                }
+                width: 100%;
+                height: 100%;
+                for r[i] in Files.folders: Rectangle {
+                    height: Theme.row;
+                    accessible-role: list-item;
+                    accessible-label: r.name;
+                    accessible-item-selected: i == Files.folder-row;
+                    accessible-action-default => { Files.folder-act("go", i); }
+                    TouchArea {
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                                keys.focus();
+                                if (r.folder && self.mouse-x >= r.depth * 14px && self.mouse-x < 17px + r.depth * 14px) { Files.folder-act("fold", i); }
+                                else { Files.folder-act("go", i); }
+                            }
+                        }
+                        double-clicked => { if (r.folder) { Files.folder-act("fold", i); } }
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        TreeLines { depth: r.depth; lines: r.lines; last: r.last; folder: r.folder; open: r.open; }
+                        VerticalLayout { alignment: center; Picture { source: Icons.folder-yellow; } }
+                        TreeName { text: r.name; picked: i == Files.folder-row; active: keys.has-focus; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component FilesSessions inherits SessionPane {
+    can-paste: Files.can-paste;
+    pinned: Fui.left-pin;
+    rows: Files.tree;
+    picked: Files.picked;
+    picked-row: Files.picked-row;
+    props: Files.props;
+    other: "Open with Zshell";
+    show-props <=> Fui.show-props;
+    pick(i) => { Files.pick(i); }
+    open(i) => { Files.open(i); }
+    fold(i) => { Files.fold(i); }
+    filter(t) => { Files.filter(t); }
+    act(a, i) => { Files.tree-act(a, i); }
+    pin => { Fui.grab += 1; Fui.left-peek = false; Fui.left-pin = !Fui.left-pin; Files.view-changed(); }
+    close => { Fui.grab += 1; Fui.pane-sessions = false; Files.view-changed(); }
+}
+
+component LeftFiles inherits VerticalLayout {
+    out property <bool> busy: false;
+    if Fui.pane-sessions: FilesSessions { vertical-stretch: 1; changed busy => { root.busy = self.busy; } }
+    if Fui.pane-sessions && Fui.pane-tree: Rectangle { height: 1px; vertical-stretch: 0; background: Theme.line; }
+    if Fui.pane-tree: FolderTree { vertical-stretch: 1; changed busy => { root.busy = self.busy; } }
+}
+
+export component FilesWindow inherits Window {
+    MenuWatch { }
+    title: Files.window-title;
+    icon: @image-url("icons/app-files.svg");
+    preferred-width: 1180px;
+    preferred-height: 760px;
+    min-width: 560px;
+    min-height: 360px;
+    background: Theme.hull;
+    default-font-family: Theme.ui-font;
+    default-font-size: Theme.body;
+    always-on-top: Fui.on-top;
+    private property <bool> dark: Theme.dark;
+    init => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; Room.width = root.width; Room.height = root.height; Fui.grab += 1; }
+    changed dark => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
+    changed width => { Room.width = root.width; }
+    changed height => { Room.height = root.height; }
+    MenuBar {
+        Menu {
+            title: "File";
+            MenuItem { title: "New..."; icon: Icons.new; shortcut: @keys(Control + N); activated => { Files.act("new", 0); } }
+            MenuItem { title: "New Local Tab"; icon: Icons.computer; activated => { Files.act("local", 0); } }
+            MenuItem { title: "Open..."; icon: Icons.open; shortcut: @keys(Control + O); activated => { Files.act("open", 0); } }
+            MenuItem { title: "Close"; shortcut: @keys(Control + W); activated => { Files.act("close", 0); } }
+            MenuItem { title: "Save As..."; icon: Icons.save-as; enabled: Files.remote; activated => { Files.act("save-session", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Disconnect"; icon: Icons.unlink; enabled: Files.connected; activated => { Files.act("disconnect", 0); } }
+            MenuItem { title: "Reconnect"; icon: Icons.relink; enabled: Files.remote && !Files.connected; activated => { Files.act("reconnect", 0); } }
+            MenuItem { title: "Reconnect All"; activated => { Files.act("reconnect-all", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Import..."; activated => { Files.act("import", 0); } }
+            MenuItem { title: "Export..."; activated => { Files.act("export", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Current Session Properties..."; icon: Icons.props; enabled: Files.remote; activated => { Files.act("properties", 0); } }
+            MenuItem { title: "Default Session Properties..."; activated => { Files.act("properties", 1); } }
+            MenuSeparator { }
+            Menu {
+                title: "Recent Sessions";
+                for r in Files.recent: MenuItem { title: r.name; activated => { Files.open(r.id); } }
+            }
+            MenuSeparator { }
+            MenuItem { title: "Exit"; activated => { Files.act("exit", 0); } }
+        }
+        Menu {
+            title: "Edit";
+            MenuItem { title: "Copy"; icon: Icons.copy; activated => { Files.side-act("copy", Files.focus, 0); } }
+            MenuItem { title: "Paste"; icon: Icons.paste; activated => { Files.side-act("paste", Files.focus, 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Select All"; activated => { Files.side-act("select-all", Files.focus, 0); } }
+            MenuItem { title: "Search"; icon: Icons.search; shortcut: @keys(Control + F); activated => { Files.side-act("filter", Files.focus, 0); } }
+            MenuItem { title: "Find in Subfolders..."; shortcut: @keys(F3); activated => { Files.side-act("find", Files.focus, 0); } }
+        }
+        Menu {
+            title: "View";
+            Menu {
+                title: "Toolbars";
+                MenuItem { title: "Standard Buttons"; checkable: true; checked: Fui.bar-standard; activated => { Fui.bar-standard = !Fui.bar-standard; Files.view-changed(); } }
+                MenuItem { title: "Address Bar"; checkable: true; checked: Fui.bar-address; activated => { Fui.bar-address = !Fui.bar-address; Files.view-changed(); } }
+                MenuItem { title: "Links Bar"; checkable: true; checked: Fui.bar-links; activated => { Fui.bar-links = !Fui.bar-links; Files.view-changed(); } }
+            }
+            MenuItem { title: "Status Bar"; checkable: true; checked: Fui.bar-status; activated => { Fui.bar-status = !Fui.bar-status; Files.view-changed(); } }
+            MenuSeparator { }
+            MenuItem { title: "Transfer Queue"; checkable: true; checked: Fui.pane-queue; activated => { Fui.pane-queue = !Fui.pane-queue; Files.view-changed(); } }
+            MenuItem { title: "Folder Tree"; checkable: true; checked: Fui.pane-tree; activated => { Files.act("tree", 0); } }
+            MenuItem { title: "Session Manager"; checkable: true; checked: Fui.pane-sessions; activated => { Fui.pane-sessions = !Fui.pane-sessions; Files.view-changed(); } }
+            MenuItem { title: "Session Log"; activated => { Fui.pane-queue = true; Fui.low-tab = 1; } }
+            Menu {
+                title: "Theme";
+                MenuItem { title: "Light"; checkable: true; checked: Theme.mode == 0; activated => { Files.act("theme", 0); } }
+                MenuItem { title: "Gray"; checkable: true; checked: Theme.mode == 1; activated => { Files.act("theme", 1); } }
+                MenuItem { title: "Dark"; checkable: true; checked: Theme.mode == 2; activated => { Files.act("theme", 2); } }
+                MenuItem { title: "Dark 2"; checkable: true; checked: Theme.mode == 3; activated => { Files.act("theme", 3); } }
+                MenuItem { title: "Dark 3"; checkable: true; checked: Theme.mode == 4; activated => { Files.act("theme", 4); } }
+            }
+            MenuSeparator { }
+            MenuItem { title: "Large Icon"; activated => { Files.side-act("view", Files.focus, 2); } }
+            MenuItem { title: "Small Icon"; activated => { Files.side-act("view", Files.focus, 3); } }
+            MenuItem { title: "List"; activated => { Files.side-act("view", Files.focus, 1); } }
+            MenuItem { title: "Details"; activated => { Files.side-act("view", Files.focus, 0); } }
+            MenuSeparator { }
+            Menu {
+                title: "Arrange Icons by";
+                MenuItem { title: "Name"; activated => { Files.side-act("sort", Files.focus, 0); } }
+                MenuItem { title: "Size"; activated => { Files.side-act("sort", Files.focus, 1); } }
+                MenuItem { title: "Type"; activated => { Files.side-act("sort", Files.focus, 2); } }
+                MenuItem { title: "Modified"; activated => { Files.side-act("sort", Files.focus, 3); } }
+                MenuItem { title: "Attributes"; activated => { Files.side-act("sort", Files.focus, 4); } }
+                MenuItem { title: "Owner"; activated => { Files.side-act("sort", Files.focus, 5); } }
+            }
+            MenuSeparator { }
+            MenuItem { title: "Refresh"; icon: Icons.reload; shortcut: @keys(F5); activated => { Files.side-act("reload", Files.focus, 0); } }
+        }
+        Menu {
+            title: "Commands";
+            MenuItem { title: "Transfer to Right"; icon: Icons.to-right; activated => { Files.act("to-right", 0); } }
+            MenuItem { title: "Transfer to Left"; icon: Icons.to-left; activated => { Files.act("to-left", 0); } }
+            MenuSeparator { }
+            Menu {
+                title: "Transfer Type";
+                MenuItem { title: "ASCII"; checkable: true; checked: Files.mode == 1; activated => { Files.act("mode", 1); } }
+                MenuItem { title: "Binary"; checkable: true; checked: Files.mode == 0; activated => { Files.act("mode", 0); } }
+                MenuItem { title: "Auto"; checkable: true; checked: Files.mode == 2; activated => { Files.act("mode", 2); } }
+            }
+            Menu {
+                title: "Data Connection Type";
+                MenuItem { title: "Passive"; enabled: Files.ftp; checkable: true; checked: Files.ftp && Files.passive; activated => { Files.act("passive", 1); } }
+                MenuItem { title: "Active"; enabled: Files.ftp; checkable: true; checked: Files.ftp && !Files.passive; activated => { Files.act("passive", 0); } }
+            }
+            MenuSeparator { }
+            Menu {
+                title: "New";
+                MenuItem { title: "Folder"; shortcut: @keys(Control + Shift + N); activated => { Files.side-act("new-folder", Files.focus, 0); } }
+                MenuItem { title: "File"; activated => { Files.side-act("new-file", Files.focus, 0); } }
+            }
+            MenuItem { title: "Rename"; activated => { Files.side-act("rename", Files.focus, 0); } }
+            MenuItem { title: "Delete"; icon: Icons.trash; activated => { Files.side-act("delete", Files.focus, 0); } }
+            MenuItem { title: "Change Permissions..."; activated => { Files.side-act("access", Files.focus, 0); } }
+            MenuSeparator { }
+            MenuItem { title: "FTP Command..."; enabled: Files.ftp; activated => { Files.act("ftp-command", 0); } }
+            MenuItem { title: "Synchronized Browsing"; checkable: true; checked: Files.synced; activated => { Files.act("synced", 0); } }
+        }
+        Menu {
+            title: "Tools";
+            MenuItem { title: "Host Key Manager..."; icon: Icons.host-key; activated => { Files.act("host-keys", 0); } }
+            MenuItem { title: "User Key Manager..."; icon: Icons.user; activated => { Files.act("user-keys", 0); } }
+            MenuItem { title: "New User Key Wizard..."; activated => { Files.act("new-key", 0); } }
+            MenuItem { title: "Agent..."; activated => { Files.act("agent", 0); } }
+            MenuItem { title: "Authentication Profile..."; activated => { Files.act("profiles", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Master Password..."; icon: Icons.lock; activated => { Files.act("master", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Scheduled Transfer..."; activated => { Files.act("schedule", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Synchronize Folders..."; activated => { Files.act("sync", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "User Data Folder"; activated => { Files.act("folder", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Options..."; icon: Icons.gear; activated => { Files.act("options", 0); } }
+        }
+        Menu {
+            title: "Window";
+            MenuItem { title: "New File Transfer"; icon: Icons.session-files; shortcut: @keys(Control + Alt + F); activated => { Files.act("local", 0); } }
+            MenuItem { title: "New Terminal"; icon: Icons.session; shortcut: @keys(Control + Alt + T); activated => { Files.act("terminal", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "New Vertical Tab Group"; activated => { Files.act("group", 0); } }
+            MenuItem { title: "Close All Tabs"; activated => { Files.act("close-all", 0); } }
+            MenuSeparator { }
+            for s in Files.sides: Menu { title: "Tab Group"; for t[k] in s.tabs: MenuItem { title: t.title; activated => { Files.select-tab(s.id, k); } } }
+        }
+        Menu {
+            title: "Help";
+            MenuItem { title: "About Zftp..."; icon: Icons.help; activated => { Files.act("about", 0); } }
+        }
+    }
+    VerticalLayout {
+        if Fui.bar-standard: FilesButtons { }
+        if Fui.bar-address: FilesAddress { }
+        if Fui.bar-links: LinksBar { links: Files.links; add => { Files.act("add-link", 0); } open(id) => { Files.open(id); } }
+        middle := Rectangle {
+            vertical-stretch: 1;
+            HorizontalLayout {
+            if (Fui.pane-sessions || Fui.pane-tree) && !Fui.left-pin: EdgeTabs { names: Fui.pane-sessions && Fui.pane-tree ? ["Session Manager", "Folder Tree"] : Fui.pane-tree ? ["Folder Tree"] : ["Session Manager"]; peek => { Fui.left-peek = true; } }
+            if (Fui.pane-sessions || Fui.pane-tree) && Fui.left-pin: LeftFiles { width: Fui.left-width; }
+            if (Fui.pane-sessions || Fui.pane-tree) && Fui.left-pin: Sash { moved(by) => { Fui.left-width = clamp(Fui.left-width + by, 120px, root.width * 0.6); } }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                room := Rectangle {
+                    vertical-stretch: 1;
+                    clip: true;
+                    private property <int> n: Files.sides.length;
+                    private property <length> first: self.n == 1 ? self.width : self.n == 2 ? round(self.width * Fui.middle / 1px) * 1px - 2px : self.width / self.n;
+                    for s[i] in Files.sides: SideView {
+                        x: room.n == 2 ? (i == 0 ? 0px : room.first + 4px) : i * room.first;
+                        width: room.n == 2 && i == 1 ? room.width - room.first - 4px : room.n > 2 ? room.first - 2px : room.first;
+                        height: 100%;
+                        side: s;
+                        focused: Files.focus == s.id;
+                    }
+                    if self.n == 2: TouchArea {
+                        x: room.first;
+                        width: 4px;
+                        mouse-cursor: ew-resize;
+                        moved => { Fui.middle = clamp((self.x + self.mouse-x) / room.width, 0.15, 0.85); }
+                    }
+                }
+                if Fui.pane-queue: Sash { upright: false; moved(by) => { Fui.low-height = clamp(Fui.low-height - by, 70px, root.height * 0.7); } }
+                if Fui.pane-queue: Rectangle {
+                    height: Fui.low-height;
+                    VerticalLayout {
+                        HorizontalLayout {
+                            height: 21px;
+                            alignment: start;
+                            for n[i] in ["Transfers", "Logs"]: Press {
+                                tabbed: false;
+                                label: n;
+                                background: i == Fui.low-tab ? Theme.idle : self.hover ? Theme.hover : transparent;
+                                clicked => { Fui.low-tab = i; }
+                                HorizontalLayout { padding-left: 6px; padding-right: 8px; Text { text: n + (i == 0 && Files.jobs.length > 0 ? " (\{Files.jobs.length})" : ""); color: i == Fui.low-tab ? Theme.on-accent : Theme.text; font-weight: i == Fui.low-tab ? 700 : 400; font-size: Theme.body; vertical-alignment: center; } }
+                            }
+                        }
+                        Rectangle {
+                            vertical-stretch: 1;
+                            if Fui.low-tab == 0: QueuePane { width: 100%; height: 100%; }
+                            if Fui.low-tab == 1: LogPane { width: 100%; height: 100%; }
+                        }
+                    }
+                }
+            }
+            }
+            if (Fui.pane-sessions || Fui.pane-tree) && !Fui.left-pin && Fui.left-peek: Peek {
+                x: 21px;
+                width: parent.width - 21px;
+                wide: Fui.left-width;
+                busy: out.busy;
+                done => { Fui.left-peek = false; Fui.grab += 1; }
+                out := LeftFiles { }
+            }
+        }
+        if Fui.bar-status: Rectangle {
+            height: 23px;
+            vertical-stretch: 0;
+            Rectangle { y: 0px; height: 1px; background: Theme.line; }
+            HorizontalLayout {
+                padding-top: 1px;
+                padding-left: 8px;
+                Label { text: Files.message; font-size: Theme.small; horizontal-stretch: 1; min-width: 60px; }
+                Cell { text: Files.mode == 1 ? "ASCII" : Files.mode == 2 ? "Auto" : "Binary"; }
+                Cell { text: Files.count; }
+                Cell { text: Files.total; }
+            }
+        }
+    }
+    if Fui.dragging >= 0: Rectangle {
+        x: Fui.drag-x + 12px;
+        y: Fui.drag-y + 8px;
+        width: min(260px, moving.preferred-width + 14px);
+        height: 21px;
+        background: Theme.dialog;
+        border-width: 1px;
+        border-color: Theme.edge;
+        moving := Label { x: 7px; height: 100%; width: parent.width - 14px; text: Fui.drag-text; }
+    }
+    if Fui.blocked: TouchArea { width: 100%; height: 100%; clicked => { Files.act("raise", 0); } }
+    if Fui.locked: LockPane { width: 100%; height: 100%; note: Fui.lock-note; tried(t) => { Files.unlock(t); } }
+}

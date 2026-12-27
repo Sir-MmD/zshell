@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Zshell
+GenericName=SSH Terminal
+Comment=SSH terminal with sessions, tabs and tunnels
+Exec=zshell %u
+Icon=zshell
+Terminal=false
+Categories=Network;RemoteAccess;TerminalEmulator;
+Keywords=ssh;terminal;shell;
+MimeType=x-scheme-handler/ssh;

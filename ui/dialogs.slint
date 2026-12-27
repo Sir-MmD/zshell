@@ -1,0 +1,1000 @@
+// Every dialog of both programs. Each is a window of its own, made and filled by src/app/dialogs.rs.
+import { AboutSlint, ListView, ScrollView } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { Opt, OptPage, Page, Pair, SessionRow, ToolRow } from "data.slint";
+import { Btn, Check, Column, Combo, Dialog, Field, Foot, Group, Icon, IconBtn, Label, Note, Picture, Press, Radio, Rule1, StateDot, TabHead, Table, Upright } from "parts.slint";
+import { Area, OptList, OptTree } from "options.slint";
+
+// The settings of a session in Zshell: a tree at the left and one page beside it.
+export component SessionWindow inherits Dialog {
+    in property <bool> blocked;
+    in-out property <int> mode <=> Theme.mode;
+    callback done();
+    locked: root.blocked;
+    leave => { root.done(); }
+    in property <string> name;
+    in property <[OptPage]> pages;
+    in-out property <int> current: 0;
+    in-out property <string> notice;
+    callback ok();
+    callback connect();
+    title: root.name;
+    preferred-width: 668px;
+    preferred-height: 630px;
+    min-width: 600px;
+    min-height: 420px;
+    go => { root.ok(); }
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 10px;
+        VerticalLayout {
+            width: 145px;
+            spacing: 3px;
+            Label { height: 18px; text: "Category:"; }
+            OptTree {
+                vertical-stretch: 1;
+                pages: root.pages;
+                current <=> root.current;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 7px;
+            Rectangle {
+                height: 22px;
+                background: Theme.shade;
+                Label { x: 7px; height: 100%; text: root.pages[root.current].path; font-weight: 600; }
+            }
+            // Made anew for each page, so every page starts at its top.
+            Rectangle {
+                vertical-stretch: 1;
+                for p[i] in root.pages: Rectangle { if i == root.current: OptList { width: 100%; height: 100%; opts: p.opts; } }
+            }
+        }
+        VerticalLayout {
+            width: 82px;
+            spacing: 6px;
+            alignment: start;
+            Btn { text: "OK"; main: true; clicked => { root.ok(); } }
+            Btn { text: "Connect"; clicked => { root.connect(); } }
+            Btn { text: "Cancel"; clicked => { root.done(); } }
+            if root.notice != "": Text { width: 82px; text: root.notice; wrap: word-wrap; color: Theme.bad; font-size: Theme.small; }
+        }
+    }
+}
+
+// Settings on tabs: the options of both programs, and the session settings of Zftp.
+export component TabsWindow inherits Dialog {
+    in property <bool> blocked;
+    in-out property <int> mode <=> Theme.mode;
+    callback done();
+    locked: root.blocked;
+    leave => { root.done(); }
+    in property <string> name;
+    in property <[OptPage]> pages;
+    in property <[string]> tabs;
+    in property <[string]> actions: ["OK", "Cancel"];
+    in property <length> label-width: 120px;
+    in-out property <int> current: 0;
+    in-out property <string> notice;
+    callback act(int);
+    title: root.name;
+    preferred-width: 460px;
+    preferred-height: 605px;
+    min-width: 420px;
+    min-height: 400px;
+    go => { root.act(0); }
+    VerticalLayout {
+        padding: 9px;
+        TabHead { tabs: root.tabs; current <=> root.current; wanted(i) => { root.current = i; } }
+        Rectangle {
+            vertical-stretch: 1;
+            border-width: 1px;
+            border-color: Theme.line;
+            for p[i] in root.pages: Rectangle {
+                visible: i == root.current;
+                if i == root.current: OptList { x: 10px; y: 8px; width: parent.width - 14px; height: parent.height - 16px; opts: p.opts; label-width: root.label-width; }
+            }
+        }
+        Rectangle { height: 9px; vertical-stretch: 0; }
+        HorizontalLayout {
+            height: 24px;
+            spacing: 7px;
+            Text { horizontal-stretch: 1; text: root.notice; color: Theme.bad; font-size: Theme.small; vertical-alignment: center; wrap: word-wrap; }
+            for a[i] in root.actions: Btn { text: a; main: i == 0; clicked => { root.act(i); } }
+        }
+    }
+}
+
+// All saved sessions. Opens by itself when a program starts.
+export component SessionsWindow inherits Dialog {
+    in property <bool> blocked;
+    in-out property <int> mode <=> Theme.mode;
+    callback done();
+    locked: root.blocked;
+    leave => { root.done(); }
+    in property <string> name: "Sessions";
+    in property <string> path;
+    in property <[SessionRow]> rows;
+    in-out property <int> picked: -1; // The id of the chosen session or folder
+    in-out property <bool> at-start: true;
+    in property <bool> can-paste;
+    in property <bool> can-up;
+    in-out property <string> search;
+    in-out property <string> notice;
+    in-out property <int> sorted: 1; // Column, negative when upside down
+    private property <bool> searching;
+    in-out property <[length]> widths: [145px, 125px, 85px, 66px, 46px, 105px, 118px];
+    callback act(string, int);
+    callback opened(int);
+    callback searched(string);
+    callback start-changed();
+    title: root.name;
+    preferred-width: 709px;
+    preferred-height: 474px;
+    min-width: 480px;
+    min-height: 300px;
+    go => { if (root.picked != -1) { root.opened(root.picked); } }
+    VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+        HorizontalLayout {
+            height: 26px;
+            spacing: 1px;
+            ContextMenuArea {
+                enabled: false;
+                width: 62px;
+                Menu {
+                    MenuItem { title: "Session..."; activated => { root.act("new", -1); } }
+                    MenuItem { title: "Folder..."; activated => { root.act("new-folder", -1); } }
+                }
+                make := Press {
+                    width: 62px;
+                    label: "New";
+                    background: self.hover ? Theme.hover : transparent;
+                    clicked => { parent.show({ x: 0px, y: self.height }); }
+                    HorizontalLayout {
+                        padding: 4px;
+                        spacing: 4px;
+                        VerticalLayout { alignment: center; Icon { source: Icons.new; } }
+                        Label { text: "New"; overflow: clip; }
+                        VerticalLayout { alignment: center; Icon { source: Icons.dropdown; width: 10px; height: 10px; } }
+                    }
+                }
+            }
+            Upright { }
+            IconBtn { icon: Icons.save-as; label: "Save As"; enabled: root.picked > 0; size: 26px; clicked => { root.act("copy-as", root.picked); } }
+            IconBtn { icon: Icons.cut; label: "Cut"; enabled: root.picked != -1; size: 26px; clicked => { root.act("cut", root.picked); } }
+            IconBtn { icon: Icons.copy; label: "Copy"; enabled: root.picked > 0; size: 26px; clicked => { root.act("copy", root.picked); } }
+            IconBtn { icon: Icons.paste; label: "Paste"; enabled: root.can-paste; size: 26px; clicked => { root.act("paste", -1); } }
+            Upright { }
+            IconBtn { icon: Icons.trash; label: "Delete"; enabled: root.picked != -1; size: 26px; clicked => { root.act("delete", root.picked); } }
+            IconBtn { icon: Icons.props; label: "Properties"; enabled: root.picked > 0; size: 26px; clicked => { root.act("edit", root.picked); } }
+            IconBtn { icon: Icons.open; label: "Open the folder on disk"; size: 26px; clicked => { root.act("folder", -1); } }
+            IconBtn { icon: Icons.search; label: "Search"; active: root.searching; size: 26px; clicked => { root.searching = !root.searching; root.search = ""; root.searched(""); } }
+            if root.searching: Field {
+                width: 190px;
+                placeholder: "Search";
+                text <=> root.search;
+                edited(t) => { root.searched(t); }
+                init => { self.take-focus(); }
+            }
+            Rectangle { }
+        }
+        HorizontalLayout {
+            height: 24px;
+            spacing: 4px;
+            Rectangle {
+                horizontal-stretch: 1;
+                background: Theme.field;
+                border-width: 1px;
+                border-color: Theme.edge;
+                HorizontalLayout {
+                    padding-left: 6px;
+                    spacing: 6px;
+                    VerticalLayout { alignment: center; Picture { source: Icons.folder-yellow; } }
+                    Label { text: root.path; horizontal-stretch: 1; }
+                }
+            }
+            IconBtn { size: 24px; icon: Icons.folder-up; label: "Up"; enabled: root.can-up; clicked => { root.act("up", -1); } }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            background: Theme.field;
+            border-width: 1px;
+            border-color: Theme.edge;
+            clip: true;
+            // Shown by the rows: the row under the pointer has to be chosen first.
+            menu := ContextMenuArea {
+                enabled: false;
+                Menu {
+                    MenuItem { title: "Connect"; enabled: root.picked != -1; activated => { root.opened(root.picked); } }
+                    MenuSeparator { }
+                    MenuItem { title: "Cut"; enabled: root.picked != -1; activated => { root.act("cut", root.picked); } }
+                    MenuItem { title: "Copy"; enabled: root.picked > 0; activated => { root.act("copy", root.picked); } }
+                    MenuItem { title: "Paste"; enabled: root.can-paste; activated => { root.act("paste", -1); } }
+                    MenuSeparator { }
+                    MenuItem { title: "Delete"; enabled: root.picked != -1; activated => { root.act("delete", root.picked); } }
+                    MenuItem { title: "Rename"; enabled: root.picked != -1; activated => { root.act("rename", root.picked); } }
+                    MenuItem { title: "Duplicate"; enabled: root.picked > 0; activated => { root.act("duplicate", root.picked); } }
+                    MenuSeparator { }
+                    Menu {
+                        title: "New";
+                        MenuItem { title: "Session..."; activated => { root.act("new", -1); } }
+                        MenuItem { title: "Folder..."; activated => { root.act("new-folder", -1); } }
+                    }
+                    MenuItem { title: "Properties"; enabled: root.picked > 0; activated => { root.act("edit", root.picked); } }
+                }
+                TouchArea { pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.picked = -1; if (e.button == PointerEventButton.right) { menu.show({ x: self.absolute-position.x - menu.absolute-position.x + self.mouse-x, y: self.absolute-position.y - menu.absolute-position.y + self.mouse-y }); } } } }
+                VerticalLayout {
+                    padding: 1px;
+                    HorizontalLayout {
+                        height: 22px;
+                        alignment: start;
+                        for c[i] in ["Name", "Host", "User Name", "Protocol", "Port", "Description", "Modified"]: Column {
+                            title: c;
+                            size: root.widths[i]; resized(w) => { root.widths[i] = w; }
+                            sorted: root.sorted == i + 1 ? 1 : root.sorted == -(i + 1) ? 2 : 0;
+                            clicked => { root.sorted = root.sorted == i + 1 ? -(i + 1) : i + 1; root.act("sort", root.sorted); }
+                        }
+                    }
+                    ListView {
+                        vertical-stretch: 1;
+                        for r in root.rows: Rectangle {
+                            height: 20px;
+                            background: r.id == root.picked ? Theme.select : area.has-hover ? Theme.hover.transparentize(50%) : transparent;
+                            accessible-role: list-item;
+                            accessible-label: r.cells[0];
+                            accessible-item-selected: r.id == root.picked;
+                            accessible-action-default => { root.picked = r.id; root.opened(r.id); }
+                            area := TouchArea {
+                                pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.picked = r.id; if (e.button == PointerEventButton.right) { menu.show({ x: self.absolute-position.x - menu.absolute-position.x + self.mouse-x, y: self.absolute-position.y - menu.absolute-position.y + self.mouse-y }); } } }
+                                double-clicked => { root.opened(r.id); }
+                            }
+                            HorizontalLayout {
+                                alignment: start;
+                                HorizontalLayout {
+                                    width: root.widths[0];
+                                    padding-left: 5px;
+                                    spacing: 5px;
+                                    VerticalLayout { alignment: center; Picture { source: r.folder ? Icons.folder-yellow : r.kind == 1 ? Icons.session-files : r.kind == 2 ? Icons.session-shell : Icons.session; } }
+                                    Label { text: r.cells[0]; horizontal-stretch: 1; }
+                                }
+                                for c[k] in r.cells: Rectangle {
+                                    width: k == 0 ? 0px : root.widths[k];
+                                    if k > 0: Label { x: 5px; width: parent.width - 8px; height: 100%; text: c; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            height: 24px;
+            spacing: 7px;
+            Check { text: "Show this dialog box at startup"; on <=> root.at-start; toggled => { root.start-changed(); } }
+            Text { horizontal-stretch: 1; text: root.notice; color: Theme.bad; font-size: Theme.small; vertical-alignment: center; overflow: elide; }
+            Btn { text: "Connect"; main: true; enabled: root.picked != -1; clicked => { root.opened(root.picked); } }
+            Btn { text: "Close"; clicked => { root.done(); } }
+        }
+    }
+}
+
+// The key of a server, before it is trusted.
+export component HostKeyWindow inherits Dialog {
+    in property <bool> blocked;
+    in-out property <int> mode <=> Theme.mode;
+    callback done();
+    locked: root.blocked;
+    leave => { root.done(); }
+    in property <string> host;
+    in property <string> kind;
+    in property <string> md5;
+    in property <string> print;
+    in property <string> before; // The fingerprint on file, when it was another one
+    in property <string> art;
+    callback answer(int); // 1 once, 2 always
+    in property <bool> certificate; // Of TLS, where `art` says what is wrong with it
+    title: "Security Warning";
+    preferred-width: 456px;
+    preferred-height: root.before == "" ? 455px : 490px;
+    min-width: 440px;
+    go => { root.answer(before == "" ? 2 : 0); }
+    VerticalLayout {
+        padding: 14px;
+        spacing: 9px;
+        HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout { alignment: start; Icon { width: 34px; height: 34px; source: Icons.host-key; colorize: root.before == "" ? Theme.note : Theme.bad; } }
+            VerticalLayout {
+                spacing: 5px;
+                Text { text: root.certificate ? (root.before == "" ? "Unknown certificate" : "The certificate has changed") : root.before == "" ? "Unknown host key" : "The host key has changed"; font-size: 17px; font-weight: 600; color: root.before == "" ? Theme.note : Theme.bad; }
+                Text {
+                    wrap: word-wrap;
+                    color: Theme.text;
+                    font-size: Theme.body;
+                    text: root.before == ""
+                        ? "This is the first connection to \{root.host}, so nobody can say yet if it is the right server. Compare the fingerprint with the one its administrator gave you."
+                        : "\{root.host} showed another \{root.certificate ? "certificate" : "key"} the last time. The server may have been set up again, or somebody is between you and the server. Accept only if you know why it changed.";
+                }
+            }
+        }
+        Label { height: 18px; text: "Fingerprint (\{root.kind}):"; }
+        Area { height: (root.before == "" ? 58px : 76px) + (root.certificate && root.before != "" ? 18px : 0px); read-only: true; mono: true; label: "Fingerprint"; text: (root.certificate ? root.print : "SHA256 \{root.print}\nMD5    \{root.md5}") + (root.before == "" ? "" : "\nBefore \{root.before}"); }
+        Rectangle {
+            vertical-stretch: 1;
+            background: Theme.field;
+            border-width: 1px;
+            border-color: Theme.line;
+            if root.certificate: Text { x: 14px; width: parent.width - 28px; text: root.art; font-size: Theme.body; color: Theme.text; wrap: word-wrap; horizontal-alignment: center; }
+            if !root.certificate: Text { text: root.art; font-family: Theme.mono-font; font-size: 12px; color: Theme.text; horizontal-alignment: left; }
+        }
+        Text { text: "Accept and Save \{root.certificate ? "remembers this certificate" : root.before == "" ? "adds this key to your known hosts" : "puts this key in place of the one in your known hosts"}. You are asked again only if it changes."; wrap: word-wrap; color: Theme.soft; font-size: Theme.small; }
+        HorizontalLayout {
+            height: 24px;
+            spacing: 7px;
+            alignment: end;
+            Btn { text: "Accept Once"; clicked => { root.answer(1); } }
+            Btn { text: "Accept and Save"; main: root.before == ""; clicked => { root.answer(2); } }
+            Btn { text: "Cancel"; main: root.before != ""; clicked => { root.done(); } }
+        }
+    }
+}
+
+component Fact inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> value;
+    height: 19px;
+    Label { width: 104px; text: root.name; color: Theme.soft; }
+    Label { horizontal-stretch: 1; text: root.value; }
+}
+
+// Asks for the name when the session has none.
+export component UserWindow inherits Dialog {
+    in property <bool> blocked;
+    in-out property <int> mode <=> Theme.mode;
+    callback done();
+    locked: root.blocked;
+    leave => { root.done(); }
+    in property <string> host;
+    in property <string> software;
+    in-out property <string> user;
+    in-out property <bool> keep;
+    in property <bool> can-keep;
+    callback ok();
+    in property <bool> ssh: true;
+    title: root.ssh ? "SSH User Name" : "User Name";
+    preferred-width: 365px;
+    preferred-height: 201px;
+    go => { root.ok(); }
+    init => { field.select-all(); }
+    VerticalLayout {
+        padding: 14px;
+        spacing: 7px;
+        Fact { name: "Remote Host:"; value: root.host; }
+        Fact { name: "Server Type:"; value: root.software; }
+        Label { height: 20px; text: "Enter a user name to log in:"; }
+        field := Field { label: "User name"; text <=> root.user; accepted => { root.ok(); } }
+        Check { text: "Remember User Name"; on <=> root.keep; enabled: root.can-keep; }
+        Rectangle { vertical-stretch: 1; }
+        Foot {
+            Btn { text: "OK"; main: true; enabled: root.user != ""; clicked => { root.ok(); } }
+            Btn { text: "Cancel"; clicked => { root.done(); } }
+        }
+    }
+}
+
+// One window for every way to sign in.
+export component SignInWindow inherits Dialog {
+    in property <bool> blocked;
+    in-out property <int> mode <=> Theme.mode;
+    callback done();
+    locked: root.blocked;
+    leave => { root.done(); }
+    in property <string> host;
+    in property <string> user;
+    in property <string> software;
+    in property <string> note;
+    in property <bool> has-password: true;
+    in property <bool> has-key: true;
+    in property <bool> has-questions: true;
+    in-out property <int> way: 0; // 0 password, 1 key, 2 questions
+    in property <[string]> keys;
+    in-out property <int> key: 0;
+    in-out property <string> password;
+    in-out property <string> passphrase;
+    in-out property <bool> keep;
+    in property <bool> can-keep;
+    callback ok();
+    callback browse();
+    in property <bool> ssh: true;
+    title: root.ssh ? "SSH User Authentication" : "User Authentication";
+    preferred-width: 449px;
+    preferred-height: 399px;
+    min-width: 400px;
+    go => { root.ok(); }
+    private property <int> shown: way;
+    function aim() { if (root.way == 0) { pass.take-focus(); } else if (root.way == 1) { phrase.take-focus(); } }
+    changed shown => { root.aim(); }
+    init => { root.aim(); }
+    VerticalLayout {
+        padding: 14px;
+        spacing: 6px;
+        Fact { name: "Remote Host:"; value: root.host; }
+        Fact { name: "Login Name:"; value: root.user; }
+        Fact { name: "Server Type:"; value: root.software; }
+        Text { text: root.note == "" ? "Choose how to log in and fill in what it needs." : root.note; color: root.note == "" ? Theme.text : Theme.bad; font-size: Theme.body; wrap: word-wrap; }
+        Group {
+            vertical-stretch: 0;
+            Radio { text: "Password"; on: root.way == 0; enabled: root.has-password; toggled => { root.way = 0; } }
+            HorizontalLayout {
+                padding-left: 19px;
+                Label { width: 84px; text: "Password:"; color: root.way == 0 ? Theme.text : Theme.dim; }
+                pass := Field { secret: true; label: "Password"; enabled: root.way == 0; text <=> root.password; accepted => { root.ok(); } }
+            }
+            Rectangle { height: 2px; }
+            Radio { text: "Public Key"; on: root.way == 1; enabled: root.has-key; toggled => { root.way = 1; } }
+            HorizontalLayout {
+                padding-left: 19px;
+                spacing: 6px;
+                Label { width: 78px; text: "User Key:"; color: root.way == 1 ? Theme.text : Theme.dim; }
+                Combo { label: "User key"; enabled: root.way == 1; choices: root.keys; current <=> root.key; }
+                Btn { text: "Browse..."; enabled: root.way == 1; clicked => { root.browse(); } }
+            }
+            HorizontalLayout {
+                padding-left: 19px;
+                Label { width: 84px; text: "Passphrase:"; color: root.way == 1 ? Theme.text : Theme.dim; }
+                phrase := Field { secret: true; label: "Passphrase"; enabled: root.way == 1; text <=> root.passphrase; accepted => { root.ok(); } }
+            }
+            Rectangle { height: 2px; }
+            Radio { text: "Keyboard Interactive"; on: root.way == 2; enabled: root.has-questions; toggled => { root.way = 2; } }
+            HorizontalLayout { padding-left: 19px; Note { text: "The server asks its own questions, such as a one-time code."; } }
+        }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            height: 24px;
+            spacing: 7px;
+            Check { text: "Remember Password"; on <=> root.keep; enabled: root.can-keep && root.way != 2; horizontal-stretch: 1; }
+            Btn { text: "OK"; main: true; clicked => { root.ok(); } }
+            Btn { text: "Cancel"; clicked => { root.done(); } }
+        }
+    }
+}
+
+export struct AskField { label: string, value: string, secret: bool }
+
+// A message or a short question.
+export component AskWindow inherits Dialog {
+    in property <bool> blocked;
+    in-out property <int> mode <=> Theme.mode;
+    callback done();
+    locked: root.blocked;
+    leave => { root.done(); }
+    in property <string> name: "Zshell";
+    in property <string> heading;
+    in property <string> note;
+    in property <int> kind; // 0 question, 1 warning, 2 information, 3 only fields
+    in-out property <[AskField]> fields;
+    in property <string> check;
+    in-out property <bool> checked;
+    in property <[string]> actions: ["OK", "Cancel"];
+    in-out property <string> notice;
+    callback answer(int); // The button, counted from 1
+    title: root.name;
+    preferred-width: 400px;
+    min-width: 330px;
+    go => { root.answer(1); }
+    VerticalLayout {
+        padding: 14px;
+        spacing: 9px;
+        HorizontalLayout {
+            spacing: 12px;
+            if root.kind != 3: VerticalLayout { alignment: start; Icon { width: 30px; height: 30px; source: root.kind == 0 ? Icons.help : root.kind == 1 ? Icons.warn : Icons.alert; colorize: root.kind == 1 ? #d9930b : Theme.accent; } }
+            VerticalLayout {
+                spacing: 5px;
+                alignment: center;
+                if root.heading != "": Text { text: root.heading; wrap: word-wrap; color: Theme.text; font-size: Theme.body; }
+                if root.note != "": Text { text: root.note; wrap: word-wrap; color: Theme.soft; font-size: Theme.small; }
+            }
+        }
+        for f[i] in root.fields: HorizontalLayout {
+            height: 24px;
+            Label { width: 104px; text: f.label; }
+            Field {
+                label: f.label;
+                text: f.value;
+                secret: f.secret;
+                edited(t) => { root.fields[i].value = t; }
+                accepted => { root.answer(1); }
+                init => { if (i == 0) { self.select-all(); } }
+            }
+        }
+        if root.check != "": Check { text: root.check; on <=> root.checked; }
+        if root.notice != "": Text { text: root.notice; wrap: word-wrap; color: Theme.bad; font-size: Theme.small; }
+        Rectangle { vertical-stretch: 1; }
+        Foot { for a[i] in root.actions: Btn { text: a; main: i == 0; clicked => { root.answer(i + 1); } } }
+    }
+}
+
+// Settings without tabs: a tunnel, a command, a new key and the like.
+export component FormWindow inherits Dialog {
+    in property <bool> blocked;
+    in-out property <int> mode <=> Theme.mode;
+    callback done();
+    locked: root.blocked;
+    leave => { root.done(); }
+    in property <string> name;
+    in property <[Opt]> opts;
+    in property <[string]> actions: ["OK", "Cancel"];
+    in property <length> label-width: 104px;
+    in-out property <string> notice;
+    in property <length> wanted: 300px;
+    in property <length> broad: 420px;
+    callback act(int);
+    title: root.name;
+    preferred-width: root.broad;
+    preferred-height: root.wanted;
+    min-width: 340px;
+    min-height: 120px;
+    go => { root.act(0); }
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        OptList { vertical-stretch: 1; opts: root.opts; label-width: root.label-width; }
+        if root.notice != "": Text { text: root.notice; wrap: word-wrap; color: Theme.bad; font-size: Theme.small; }
+        Foot { for a[i] in root.actions: Btn { text: a; main: i == 0; clicked => { root.act(i); } } }
+    }
+}
+
+// A table with its buttons at the right, and Close below a line.
+export component ToolWindow inherits Dialog {
+    in property <bool> blocked;
+    in-out property <int> mode <=> Theme.mode;
+    callback done();
+    locked: root.blocked;
+    leave => { root.done(); }
+    in property <string> name;
+    in property <string> note;
+    in property <[string]> columns;
+    in property <[ToolRow]> rows;
+    in property <[length]> widths: [160px, 90px, 220px, 120px, 100px];
+    in property <[string]> actions; // An empty one leaves a gap
+    in property <[string]> feet: ["Close"];
+    in property <int> free: 1; // This many buttons work without a chosen row
+    in-out property <int> current: -1;
+    in-out property <string> notice;
+    in property <image> preview;
+    in property <bool> has-preview;
+    callback act(string, int);
+    callback foot(int);
+    callback picked(int);
+    title: root.name;
+    preferred-width: 590px;
+    preferred-height: 400px;
+    min-width: 420px;
+    min-height: 260px;
+    go => { root.foot(0); }
+    VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+        if root.note != "": Text { text: root.note; wrap: word-wrap; color: Theme.soft; font-size: Theme.small; }
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 8px;
+            VerticalLayout {
+                spacing: 6px;
+                if root.has-preview: Rectangle {
+                    height: 116px;
+                    border-width: 1px;
+                    border-color: Theme.edge;
+                    clip: true;
+                    Image { x: 1px; y: 1px; width: self.source.width * 1phx; height: self.source.height * 1phx; source: root.preview; }
+                }
+                Table {
+                    horizontal-stretch: 1;
+                    vertical-stretch: 1;
+                    columns: root.columns;
+                    rows: root.rows;
+                    widths: root.widths;
+                    current <=> root.current;
+                    picked(i) => { root.picked(i); }
+                    opened(i) => { root.act("open", i); }
+                }
+            }
+            if root.actions.length > 0: VerticalLayout {
+                alignment: start;
+                spacing: 5px;
+                for a[i] in root.actions: Rectangle {
+                    height: a == "" ? 8px : 24px;
+                    if a != "": Btn { width: 100%; text: a; enabled: i < root.free || root.current >= 0; clicked => { root.act(a, root.current); } }
+                }
+            }
+        }
+        if root.notice != "": Text { text: root.notice; wrap: word-wrap; color: Theme.note; font-size: Theme.small; }
+        Rule1 { }
+        Foot { for f[i] in root.feet: Btn { text: f; main: i == 0; clicked => { root.foot(i); } } }
+    }
+}
+
+export component AboutWindow inherits Dialog {
+    in property <bool> blocked;
+    in-out property <int> mode <=> Theme.mode;
+    callback done();
+    callback visit();
+    locked: root.blocked;
+    leave => { root.done(); }
+    in property <string> name: "Zshell";
+    in property <string> version;
+    in property <string> note;
+    in property <string> page;
+    in property <[Pair]> parts;
+    title: "About \{root.name}";
+    preferred-width: 440px;
+    preferred-height: 400px;
+    go => { root.done(); }
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+        HorizontalLayout {
+            vertical-stretch: 0;
+            spacing: 16px;
+            Image { width: 72px; height: 72px; source: root.name == "Zftp" ? @image-url("icons/app-files.svg") : @image-url("icons/app.svg"); }
+            VerticalLayout {
+                alignment: center;
+                spacing: 1px;
+                Text { text: root.name; font-size: 22px; font-weight: 600; color: Theme.text; }
+                Note { text: "Version \{root.version}"; }
+                Note { text: root.note; }
+                HorizontalLayout {
+                    alignment: start;
+                    link := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.visit(); }
+                        VerticalLayout { address := Text { text: root.page; color: Theme.accent; font-size: Theme.body; } }
+                        if link.has-hover: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.accent; }
+                    }
+                }
+            }
+        }
+        Label { vertical-stretch: 0; text: "Made with the work of others:"; }
+        Rectangle {
+            vertical-stretch: 10;
+            background: Theme.field;
+            border-width: 1px;
+            border-color: Theme.edge;
+            ListView {
+                x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px;
+                for p in root.parts: HorizontalLayout {
+                    height: 19px;
+                    padding-left: 6px;
+                    Label { width: 170px; text: p.name; }
+                    Label { text: p.value; color: Theme.soft; horizontal-stretch: 1; }
+                }
+            }
+        }
+        HorizontalLayout {
+            vertical-stretch: 0;
+            AboutSlint { width: 140px; height: 106px; }
+            VerticalLayout { alignment: end; Foot { Btn { text: "Close"; main: true; clicked => { root.done(); } } } }
+        }
+    }
+}
+
+// --- Zftp
+
+// A file with this name is there already.
+export component ConflictWindow inherits Dialog {
+    in property <bool> blocked;
+    in-out property <int> mode <=> Theme.mode;
+    callback done();
+    locked: root.blocked;
+    leave => { root.done(); }
+    in property <string> file;
+    in property <string> there; // Size and time of the one that is there
+    in property <string> here;
+    in property <string> there-path;
+    in property <string> here-path;
+    in-out property <int> way: 0;
+    in property <bool> can-resume;
+    in-out property <string> new-name;
+    in-out property <bool> all;
+    callback ok();
+    title: "File Already Exists";
+    preferred-width: 470px;
+    preferred-height: 330px;
+    go => { root.ok(); }
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 10px;
+            Picture { width: 30px; height: 30px; source: Icons.paper; }
+            Text { text: "The destination already has a file with this name:\n\{root.file}"; wrap: word-wrap; color: Theme.text; font-size: Theme.body; vertical-alignment: center; }
+        }
+        Group {
+            title: "Destination";
+            vertical-stretch: 0;
+            Label { text: root.there-path; }
+            Note { text: root.there; }
+        }
+        Group {
+            title: "Source";
+            vertical-stretch: 0;
+            Label { text: root.here-path; }
+            Note { text: root.here; }
+        }
+        HorizontalLayout {
+            height: 24px;
+            spacing: 8px;
+            Label { width: 60px; text: "Action:"; }
+            Combo { width: 150px; label: "Action"; choices: root.can-resume ? ["Overwrite", "Skip", "Rename", "Resume"] : ["Overwrite", "Skip", "Rename"]; current <=> root.way; }
+            Field { label: "New name"; enabled: root.way == 2; text <=> root.new-name; accepted => { root.ok(); } }
+        }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            height: 24px;
+            spacing: 7px;
+            Check { text: "Apply All"; on <=> root.all; horizontal-stretch: 1; }
+            Btn { text: "OK"; main: true; clicked => { root.ok(); } }
+            Btn { text: "Cancel"; clicked => { root.done(); } }
+        }
+    }
+}
+
+export component AccessWindow inherits Dialog {
+    in property <bool> blocked;
+    in-out property <int> mode <=> Theme.mode;
+    callback done();
+    locked: root.blocked;
+    leave => { root.done(); }
+    in property <string> file;
+    in-out property <int> bits: 420; // 0644
+    in-out property <string> number: "644";
+    in-out property <bool> deep;
+    in property <bool> has-folder;
+    callback ok();
+    callback typed(string);
+    callback ticked(int);
+    title: "Change Permissions";
+    preferred-width: 330px;
+    preferred-height: 300px;
+    go => { root.ok(); }
+    VerticalLayout {
+        padding: 12px;
+        spacing: 7px;
+        Label { height: 18px; text: root.file; font-weight: 600; }
+        HorizontalLayout {
+            height: 24px;
+            spacing: 8px;
+            Label { width: 80px; text: "Permission:"; }
+            Field { width: 80px; horizontal-stretch: 0; mono: true; label: "Permission as a number"; text <=> root.number; edited(t) => { root.typed(t); } accepted => { root.ok(); } }
+            Rectangle { }
+        }
+        for who[w] in ["Owner", "Group", "Others"]: Group {
+            title: who;
+            vertical-stretch: 0;
+            HorizontalLayout {
+                spacing: 16px;
+                alignment: start;
+                for what[k] in ["Read", "Write", "Execute"]: Check {
+                    private property <int> bit: pow(2, 8 - w * 3 - k);
+                    private property <bool> set: mod(floor(root.bits / self.bit), 2) == 1;
+                    text: what;
+                    on: self.set;
+                    toggled => { root.ticked(self.bit); self.on = self.set; }
+                }
+            }
+        }
+        Check { text: "Include subdirectories"; enabled: root.has-folder; on <=> root.deep; }
+        Rectangle { vertical-stretch: 1; }
+        Foot {
+            Btn { text: "OK"; main: true; clicked => { root.ok(); } }
+            Btn { text: "Cancel"; clicked => { root.done(); } }
+        }
+    }
+}
+
+export component InfoWindow inherits Dialog {
+    in property <bool> blocked;
+    in-out property <int> mode <=> Theme.mode;
+    callback done();
+    locked: root.blocked;
+    leave => { root.done(); }
+    in property <string> name;
+    in property <[Pair]> facts;
+    in property <int> kind: 3;
+    title: "Properties of \{root.name}";
+    preferred-width: 380px;
+    preferred-height: 330px;
+    go => { root.done(); }
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 10px;
+            Picture { width: 32px; height: 32px; source: root.kind <= 2 ? Icons.folder-blue : Icons.paper; }
+            Label { text: root.name; font-weight: 600; }
+        }
+        Rule1 { }
+        for f in root.facts: HorizontalLayout {
+            Text { width: 96px; text: f.name; color: Theme.soft; font-size: Theme.body; }
+            Text { horizontal-stretch: 1; text: f.value; color: Theme.text; font-size: Theme.body; wrap: char-wrap; }
+        }
+        Rectangle { vertical-stretch: 1; }
+        Foot { Btn { text: "Close"; main: true; clicked => { root.done(); } } }
+    }
+}
+
+export component FindWindow inherits Dialog {
+    in property <bool> blocked;
+    in-out property <int> mode <=> Theme.mode;
+    callback done();
+    locked: root.blocked;
+    leave => { root.done(); }
+    in-out property <string> pattern;
+    in property <string> place;
+    in-out property <bool> match-case;
+    in property <[ToolRow]> rows;
+    in-out property <int> current: -1;
+    in property <bool> busy;
+    in-out property <string> notice;
+    callback search();
+    callback goto(int);
+    callback fetch(int);
+    title: "Find in Subfolders";
+    preferred-width: 640px;
+    preferred-height: 420px;
+    min-width: 460px;
+    go => { root.search(); }
+    init => { field.take-focus(); }
+    VerticalLayout {
+        padding: 10px;
+        spacing: 7px;
+        HorizontalLayout {
+            height: 24px;
+            spacing: 7px;
+            Label { width: 60px; text: "Name:"; }
+            field := Field { placeholder: "*.log, or a part of the name"; label: "Name"; text <=> root.pattern; accepted => { root.search(); } }
+            Btn { text: root.busy ? "Stop" : "Find"; main: true; enabled: root.pattern != ""; clicked => { root.search(); } }
+        }
+        HorizontalLayout {
+            height: 20px;
+            spacing: 7px;
+            Label { width: 60px; text: "Folder:"; }
+            Label { text: root.place; horizontal-stretch: 1; }
+            Check { text: "Match case"; on <=> root.match-case; }
+        }
+        Table { vertical-stretch: 1; columns: ["Name", "Folder", "Size", "Modified"]; widths: [170px, 240px, 70px, 120px]; rows: root.rows; current <=> root.current; opened(i) => { root.goto(i); } }
+        HorizontalLayout {
+            height: 24px;
+            spacing: 7px;
+            Note { text: root.notice; horizontal-stretch: 1; overflow: elide; }
+            Btn { text: "Go to Folder"; enabled: root.current >= 0; clicked => { root.goto(root.current); } }
+            Btn { text: "Transfer"; enabled: root.current >= 0; clicked => { root.fetch(root.current); } }
+            Btn { text: "Close"; clicked => { root.done(); } }
+        }
+    }
+}
+
+// action: 0 same, 1 copy right, 2 copy left, 3 delete left, 4 delete right, 5 differs but unclear
+export struct SyncRow { name: string, left: string, right: string, action: int, on: bool }
+
+export component SyncWindow inherits Dialog {
+    in property <bool> blocked;
+    in-out property <int> mode <=> Theme.mode;
+    callback done();
+    locked: root.blocked;
+    leave => { root.done(); }
+    in property <string> left-name;
+    in property <string> right-name;
+    in property <string> left-path;
+    in property <string> right-path;
+    in-out property <int> way: 0;
+    in-out property <bool> deep: true;
+    in-out property <bool> by-time: true;
+    in-out property <bool> by-size: true;
+    in-out property <bool> show-same: false;
+    in-out property <bool> show-copies: true;
+    in-out property <bool> show-deletes: true;
+    in property <[SyncRow]> rows;
+    in property <bool> busy;
+    in property <bool> ready;
+    in-out property <string> notice;
+    callback compare();
+    callback transfer();
+    callback refilter();
+    callback toggle(int);
+    title: "Synchronize Folders";
+    preferred-width: 760px;
+    preferred-height: 520px;
+    min-width: 600px;
+    min-height: 380px;
+    go => { if (root.ready) { root.transfer(); } else { root.compare(); } }
+    VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 8px;
+            Group {
+                title: "Left";
+                Label { text: root.left-name; height: 18px; }
+                Label { text: root.left-path; height: 18px; color: Theme.soft; }
+            }
+            Group {
+                title: "Right";
+                Label { text: root.right-name; height: 18px; }
+                Label { text: root.right-path; height: 18px; color: Theme.soft; }
+            }
+        }
+        HorizontalLayout {
+            height: 24px;
+            spacing: 10px;
+            Label { text: "Direction:"; }
+            Combo { width: 190px; label: "Direction"; choices: ["Both ways", "Left to right", "Right to left", "Mirror left to right", "Mirror right to left"]; current <=> root.way; }
+            VerticalLayout { alignment: center; Check { text: "Subfolders"; on <=> root.deep; } }
+            VerticalLayout { alignment: center; Check { text: "Compare time"; on <=> root.by-time; } }
+            VerticalLayout { alignment: center; Check { text: "Compare size"; on <=> root.by-size; } }
+            Rectangle { }
+            Btn { text: root.busy ? "Stop" : "Compare"; main: !root.ready; clicked => { root.compare(); } }
+        }
+        HorizontalLayout {
+            height: 20px;
+            spacing: 14px;
+            Label { text: "Show:"; }
+            Check { text: "To copy"; on <=> root.show-copies; toggled => { root.refilter(); } }
+            Check { text: "To delete"; on <=> root.show-deletes; toggled => { root.refilter(); } }
+            Check { text: "Same"; on <=> root.show-same; toggled => { root.refilter(); } }
+            Rectangle { }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            background: Theme.field;
+            border-width: 1px;
+            border-color: Theme.edge;
+            clip: true;
+            VerticalLayout {
+                padding: 1px;
+                HorizontalLayout {
+                    height: 21px;
+                    padding-left: 26px;
+                    Label { text: "Name"; horizontal-stretch: 1; min-width: 80px; }
+                    Label { text: "Left"; width: 170px; }
+                    Label { text: ""; width: 40px; }
+                    Label { text: "Right"; width: 170px; }
+                }
+                Rule1 { }
+                ListView {
+                    vertical-stretch: 1;
+                    for r[i] in root.rows: Rectangle {
+                        height: 20px;
+                        background: touch.has-hover ? Theme.hover.transparentize(50%) : transparent;
+                        touch := TouchArea { clicked => { root.toggle(i); } }
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            Check { width: 20px; label: r.name; enabled: r.action > 0 && r.action < 5; on: r.on; toggled => { root.toggle(i); self.on = r.on; } }
+                            Label { text: r.name; horizontal-stretch: 1; min-width: 80px; }
+                            Label { text: r.left; width: 170px; color: r.action == 3 ? Theme.bad : Theme.text; }
+                            VerticalLayout {
+                                width: 40px;
+                                alignment: center;
+                                if r.action != 0: Icon {
+                                    source: r.action == 1 ? Icons.to-right : r.action == 2 ? Icons.to-left : r.action == 5 ? Icons.help : Icons.trash;
+                                    colorize: r.action == 1 || r.action == 2 ? Theme.good : r.action == 5 ? Theme.soft : Theme.bad;
+                                }
+                            }
+                            Label { text: r.right; width: 170px; color: r.action == 4 ? Theme.bad : Theme.text; }
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            height: 24px;
+            spacing: 7px;
+            Note { text: root.notice; horizontal-stretch: 1; overflow: elide; }
+            Btn { text: "Transfer"; main: root.ready; enabled: root.ready; clicked => { root.transfer(); } }
+            Btn { text: "Close"; clicked => { root.done(); } }
+        }
+    }
+}

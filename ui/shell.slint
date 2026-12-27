@@ -1,0 +1,855 @@
+import { ListView, Palette, ScrollView } from "std-widgets.slint";
+import { Theme, Icons, Keys, MenuWatch } from "theme.slint";
+import { Data, Ui } from "data.slint";
+import { Btn, Check, Combo, Field, Icon, IconBtn, Label, Note, Picture, Press, Room, Rule1, StateDot, Table, Upright } from "parts.slint";
+import { Bar, Cell, EdgeTabs, LinksBar, LockPane, PaneTitle, Peek, Sash, SessionPane, ToolBtn, ToolGap, TreeLines, TreeName } from "common.slint";
+import { Workspace } from "terminal.slint";
+
+component ButtonBar inherits Bar {
+    ToolBtn { icon: Icons.new; label: "New"; clicked => { Data.act("new", 0); } }
+    open-menu := ContextMenuArea {
+        enabled: false;
+        width: 38px;
+        Menu {
+            for r in Data.recent: MenuItem { title: r.name; activated => { Data.open(r.id); } }
+            MenuItem { title: "Open..."; activated => { Data.act("open", 0); } }
+        }
+        ToolBtn { icon: Icons.open; label: "Open"; arrow: true; clicked => { Data.act("open", 0); } dropped => { open-menu.show({ x: 0px, y: 28px }); } }
+    }
+    ToolGap { }
+    ToolBtn { icon: Icons.unlink; label: "Disconnect"; enabled: Data.connected; clicked => { Data.act("disconnect", 0); } }
+    ToolBtn { icon: Icons.relink; label: "Reconnect"; enabled: !Data.connected && Data.several; clicked => { Data.act("reconnect", 0); } }
+    ToolGap { }
+    props-menu := ContextMenuArea {
+        enabled: false;
+        width: 38px;
+        Menu {
+            MenuItem { title: "Default Session..."; activated => { Data.act("properties", 1); } }
+            MenuItem { title: "Current Session..."; activated => { Data.act("properties", 0); } }
+        }
+        ToolBtn { icon: Icons.props; label: "Properties"; arrow: true; clicked => { Data.act("properties", 0); } dropped => { props-menu.show({ x: 0px, y: 28px }); } }
+    }
+    ToolGap { }
+    ToolBtn { icon: Icons.search; label: "Find"; active: Ui.bar-find; clicked => { Data.act("find-bar", 0); } }
+    ToolGap { }
+    code-menu := ContextMenuArea {
+        enabled: false;
+        width: 38px;
+        Menu {
+            for name[i] in Data.encodings: MenuItem { title: i == 0 ? "Unicode (UTF-8)" : name; checkable: true; checked: Data.encoding == name; activated => { Data.act("encoding", i); } }
+        }
+        ToolBtn { icon: Icons.globe; label: "Encoding"; arrow: true; clicked => { code-menu.show({ x: 0px, y: 28px }); } dropped => { code-menu.show({ x: 0px, y: 28px }); } }
+    }
+    font-btn := ToolBtn {
+        icon: Icons.font;
+        label: "Font";
+        arrow: true;
+        clicked => { font-box.show(); }
+        dropped => { font-box.show(); }
+        font-box := PopupWindow {
+            y: 28px;
+            width: 300px;
+            height: 72px;
+            close-policy: close-on-click-outside;
+            Rectangle {
+                background: Theme.dialog;
+                border-width: 1px;
+                border-color: Theme.edge;
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 7px;
+                    HorizontalLayout {
+                        spacing: 7px;
+                        Label { width: 40px; text: "Font:"; }
+                        family := Field { label: "Font"; text: Data.font-name; drop: true; read-only: true; choices: Data.fonts; picked(i) => { Data.set-font(Data.fonts[i], Data.font-size); } }
+                    }
+                    HorizontalLayout {
+                        spacing: 7px;
+                        Label { width: 40px; text: "Size:"; }
+                        points := Field { label: "Size"; text: Data.font-size; drop: true; choices: ["8", "9", "10", "11", "12", "13", "14", "16", "18", "20", "24", "28", "36"]; picked(i) => { Data.set-font(Data.font-name, self.choices[i]); } accepted(t) => { Data.set-font(Data.font-name, t); } }
+                    }
+                }
+            }
+        }
+    }
+    ToolGap { }
+    ToolBtn { icon: Icons.session; colored: true; label: "New Local Shell"; clicked => { Data.act("shell", 0); } }
+    ToolBtn { icon: Icons.session-files; colored: true; label: "New File Transfer (Ctrl+Alt+F)"; clicked => { Data.act("files", 0); } }
+    ToolGap { }
+    ToolBtn { icon: Icons.full; label: "Full Screen (Alt+Enter)"; active: Ui.full-screen; clicked => { Data.act("full-screen", 0); } }
+    ToolBtn { icon: Icons.lock; label: "Lock Screen"; clicked => { Data.act("lock", 0); } }
+    ToolGap { }
+    ToolBtn { icon: Icons.keyboard; label: "Key Mapping"; clicked => { Data.act("keys", 0); } }
+    ToolBtn { icon: Icons.highlight; label: "Highlight Sets"; clicked => { Data.act("highlights", 0); } }
+    ToolBtn { icon: Icons.trigger; label: "Triggers"; clicked => { Data.act("triggers", 0); } }
+    ToolBtn { icon: Icons.script; label: "Script"; active: Data.script-runs; clicked => { Data.act("scripts", 0); } }
+    ToolGap { }
+    ToolBtn { icon: Icons.log-start; label: "Start Logging"; enabled: !Data.logging && Data.several; clicked => { Data.act("log-start", 0); } }
+    ToolBtn { icon: Icons.log-stop; label: "Stop Logging"; enabled: Data.logging; clicked => { Data.act("log-stop", 0); } }
+    ToolBtn { icon: Icons.log-view; label: "View Log"; clicked => { Data.act("log-view", 0); } }
+    ToolGap { }
+    group-menu := ContextMenuArea {
+        enabled: false;
+        width: 38px;
+        Menu {
+            MenuItem { title: "Right"; activated => { Data.act("group", 0); } }
+            MenuItem { title: "Bottom"; activated => { Data.act("group", 1); } }
+            MenuItem { title: "Top"; activated => { Data.act("group", 2); } }
+            MenuItem { title: "Left"; activated => { Data.act("group", 3); } }
+        }
+        ToolBtn { icon: Icons.group; label: "New Tab Group"; arrow: true; clicked => { Data.act("group", 0); } dropped => { group-menu.show({ x: 0px, y: 28px }); } }
+    }
+    arrange-menu := ContextMenuArea {
+        enabled: false;
+        width: 38px;
+        Menu {
+            MenuItem { title: "Tile"; activated => { Data.act("arrange", 0); } }
+            MenuItem { title: "Horizontally"; activated => { Data.act("arrange", 1); } }
+            MenuItem { title: "Vertically"; activated => { Data.act("arrange", 2); } }
+            MenuItem { title: "Merge All Tab Groups"; activated => { Data.act("arrange", 3); } }
+        }
+        ToolBtn { icon: Icons.arrange; label: "Arrange"; arrow: true; clicked => { Data.act("arrange", 0); } dropped => { arrange-menu.show({ x: 0px, y: 28px }); } }
+    }
+    Rectangle { horizontal-stretch: 1; }
+    more-menu := ContextMenuArea {
+        enabled: false;
+        width: 21px;
+        Menu {
+            MenuItem { title: "Compose Bar"; checkable: true; checked: Ui.bar-compose; activated => { Data.act("compose", 0); } }
+            MenuItem { title: "Quick Command Bar"; checkable: true; checked: Ui.bar-commands; activated => { Ui.bar-commands = !Ui.bar-commands; Data.view-changed(); } }
+            MenuItem { title: "Tunneling Pane"; checkable: true; checked: Ui.pane-tunnels; activated => { Ui.pane-tunnels = !Ui.pane-tunnels; Data.view-changed(); } }
+            MenuItem { title: "File Manager"; checkable: true; checked: Ui.pane-files; activated => { Ui.pane-files = !Ui.pane-files; Data.view-changed(); } }
+            MenuSeparator { }
+            MenuItem { title: "Options..."; activated => { Data.act("options", 0); } }
+        }
+        IconBtn { x: 0px; y: 4px; size: 21px; icon: Icons.more-v; label: "More"; clicked => { more-menu.show({ x: 0px, y: 28px }); } }
+    }
+}
+
+component FindBar inherits Bar {
+    private property <int> to-find: Ui.to-find;
+    changed to-find => { wanted.select-all(); }
+    init => { wanted.select-all(); }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        FocusScope {
+            height: 23px;
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            key-pressed(e) => {
+                if (e.text == Key.Escape) { Data.act("find-bar", 0); return accept; }
+                if (e.text == Key.DownArrow) { Data.find(wanted.text, false); return accept; }
+                if (e.text == Key.UpArrow) { Data.find(wanted.text, true); return accept; }
+                return reject;
+            }
+            wanted := Field {
+                width: 100%;
+                frame: false;
+                height: 100%;
+                icon: Icons.search;
+                placeholder: "Find in Terminal";
+                drop: true;
+                choices: Data.searched;
+                text <=> Ui.search;
+                picked(i) => { self.text = Data.searched[i]; Data.find(self.text, true); }
+                accepted(t) => { Data.find(t, true); }
+                edited(t) => { Data.act("search-changed", 0); }
+            }
+        }
+    }
+    Rectangle { width: 3px; }
+    VerticalLayout { alignment: center; IconBtn { icon: Icons.prev; label: "Find Previous"; clicked => { Data.find(Ui.search, true); } } }
+    VerticalLayout { alignment: center; IconBtn { icon: Icons.next; label: "Find Next"; clicked => { Data.find(Ui.search, false); } } }
+    VerticalLayout { alignment: center; IconBtn { icon: Icons.case; label: "Match Case"; active: Ui.search-case; clicked => { Ui.search-case = !Ui.search-case; Data.act("search-changed", 0); } } }
+    VerticalLayout { alignment: center; IconBtn { icon: Icons.regex; label: "Regular Expression"; active: Ui.search-regex; clicked => { Ui.search-regex = !Ui.search-regex; Data.act("search-changed", 0); } } }
+    options := ContextMenuArea {
+        enabled: false;
+        width: 38px;
+        Menu {
+            MenuItem { title: "Cycle Find Results"; checkable: true; checked: Ui.search-around; activated => { Ui.search-around = !Ui.search-around; } }
+            MenuItem { title: "Highlight on Keyword Input"; checkable: true; checked: Ui.search-mark; activated => { Ui.search-mark = !Ui.search-mark; Data.act("search-changed", 0); } }
+            MenuItem { title: "Find in All Tabs"; activated => { Data.act("find-everywhere", 0); } }
+        }
+        ToolBtn { icon: Icons.options; label: "Find Options"; arrow: true; clicked => { options.show({ x: 0px, y: 28px }); } dropped => { options.show({ x: 0px, y: 28px }); } }
+    }
+}
+
+component TabPane inherits Rectangle {
+    in property <bool> pinned: true;
+    callback pin();
+    private property <bool> several: Data.groups.length > 1;
+    background: Theme.field;
+    VerticalLayout {
+        PaneTitle { title: "Tab Manager"; pins: true; pinned: root.pinned; pin => { root.pin(); } close => { Ui.pane-tabs = false; Data.view-changed(); } }
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                alignment: start;
+                padding-top: 2px;
+                HorizontalLayout {
+                    height: Theme.row;
+                    alignment: start;
+                    TreeLines { folder: true; open: true; }
+                    VerticalLayout { alignment: center; Icon { source: Icons.tabs; } }
+                    TreeName { text: "All Tabs (\{Data.tab-count})"; }
+                }
+                for g[i] in Data.groups: VerticalLayout {
+                    if root.several: HorizontalLayout {
+                        height: Theme.row;
+                        alignment: start;
+                        TreeLines { depth: 1; last: i == Data.groups.length - 1; folder: true; open: true; }
+                        TreeName { text: "Tab Group \{i + 1}"; }
+                    }
+                    for t[k] in g.tabs: Press {
+                        height: Theme.row;
+                        tabbed: false;
+                        label: t.title;
+                        clicked => { Data.select-tab(g.id, k); }
+                        HorizontalLayout {
+                            alignment: start;
+                            TreeLines { depth: root.several ? 2 : 1; last: k == g.tabs.length - 1; lines: root.several && i < Data.groups.length - 1 ? 2 : 0; }
+                            if !t.start: VerticalLayout { alignment: center; padding-left: 4px; padding-right: 2px; StateDot { state: t.state; } }
+                            TreeName { text: "\{t.number}  \{t.title}"; picked: k == g.current && g.id == Data.focus; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component FilePane inherits Rectangle {
+    private property <int> chosen: -1;
+    in property <bool> pinned: true;
+    out property <bool> busy: keys.has-focus;
+    private property <int> back: Keys.ended;
+    changed busy => { if (self.busy) { Keys.holder = "files"; } }
+    changed back => { if (Keys.holder == "files") { keys.focus(); } }
+    callback pin();
+    private property <int> across: max(1, floor((root.width - 14px) / 76px));
+    function open(row: int) { root.chosen = -1; Data.file-open(row); }
+    function step(by: int) {
+        if (Data.files.length > 0) {
+            root.chosen = clamp(root.chosen + by, 0, Data.files.length - 1);
+            area.reveal(floor(root.chosen / root.across) * 70px);
+        }
+    }
+    background: Theme.field;
+    keys := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(e) => {
+            if (e.modifiers.alt || e.modifiers.control) { return reject; }
+            if (e.text == Key.LeftArrow) { root.step(-1); return accept; }
+            if (e.text == Key.RightArrow) { root.step(1); return accept; }
+            if (e.text == Key.UpArrow) { root.step(-root.across); return accept; }
+            if (e.text == Key.DownArrow) { root.step(root.chosen < 0 ? 1 : root.across); return accept; }
+            if (e.text == Key.Return && root.chosen >= 0) { root.open(root.chosen); return accept; }
+            if (e.text == Key.Backspace && Data.files-ready) { Data.act("pane-up", 0); return accept; }
+            if (e.text == Key.F5) { Data.act("pane-reload", 0); return accept; }
+            return reject;
+        }
+    }
+    VerticalLayout {
+        PaneTitle { title: "File Manager"; hint: Data.files-path; pins: true; pinned: root.pinned; active: keys.has-focus; pin => { root.pin(); } close => { Ui.pane-files = false; Ui.grab += 1; Data.view-changed(); } }
+        // Shown by the files: the one under the pointer has to be chosen first.
+        menu := ContextMenuArea {
+            enabled: false;
+            vertical-stretch: 1;
+            Menu {
+                MenuItem { title: "Open"; enabled: root.chosen >= 0; activated => { root.open(root.chosen); } }
+                MenuItem { title: "Download"; icon: Icons.put-right; enabled: Data.files-ready && root.chosen >= 0; activated => { Data.act("pane-get", root.chosen); } }
+                MenuItem { title: "Upload..."; icon: Icons.put-left; enabled: Data.files-ready; activated => { Data.act("pane-put", 0); } }
+                MenuSeparator { }
+                MenuItem { title: "Refresh"; icon: Icons.reload; enabled: Data.files-ready; activated => { Data.act("pane-reload", 0); } }
+                MenuItem { title: "Show in Zftp"; icon: Icons.session-files; activated => { Data.act("files", 0); } }
+            }
+            TouchArea {
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down) { keys.focus(); root.chosen = -1; }
+                    if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { menu.show({ x: self.mouse-x, y: self.mouse-y }); }
+                }
+            }
+            if Data.files.length == 0: Text { x: 8px; y: 8px; width: parent.width - 16px; text: Data.files-path; color: Theme.soft; font-size: Theme.body; wrap: word-wrap; }
+            area := ScrollView {
+                function reveal(top: length) {
+                    if (self.content-y + top < 0px) { self.content-y = -top; }
+                    if (self.content-y + top + 76px > self.visible-height) { self.content-y = self.visible-height - top - 76px; }
+                }
+                width: 100%;
+                height: 100%;
+                content-width: self.width;
+                content-height: ceil(Data.files.length / root.across) * 70px + 6px;
+                for f[i] in Data.files: TouchArea {
+                    x: mod(i, root.across) * 76px + 3px;
+                    y: floor(i / root.across) * 70px + 3px;
+                    width: 74px;
+                    height: 68px;
+                    accessible-role: list-item;
+                    accessible-label: f.name;
+                    accessible-item-selected: root.chosen == i;
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down) { keys.focus(); root.chosen = i; }
+                        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                            menu.show({ x: self.absolute-position.x - menu.absolute-position.x + self.mouse-x, y: self.absolute-position.y - menu.absolute-position.y + self.mouse-y });
+                        }
+                    }
+                    double-clicked => { root.open(i); }
+                    Rectangle { background: root.chosen == i ? Theme.select : parent.has-hover ? Theme.hover.transparentize(50%) : transparent; }
+                    Picture { x: (parent.width - self.width) / 2; y: 5px; width: 32px; height: 32px; source: f.kind <= 1 ? Icons.folder-blue : f.kind == 2 ? Icons.folder-link : f.kind == 4 ? Icons.paper-link : Icons.paper; }
+                    Text { x: 2px; y: 39px; width: parent.width - 4px; height: 28px; text: f.name; font-size: 11px; color: Theme.text; horizontal-alignment: center; wrap: char-wrap; overflow: elide; }
+                }
+            }
+        }
+    }
+}
+
+component LeftPanes inherits VerticalLayout {
+    out property <bool> busy: false;
+    function turn() { Ui.left-peek = false; Ui.left-pin = !Ui.left-pin; Ui.grab += 1; Data.view-changed(); }
+    if Ui.pane-sessions: SessionPane {
+        vertical-stretch: 2;
+        can-paste: Data.can-paste;
+        pinned: Ui.left-pin;
+        rows: Data.tree;
+        picked: Data.picked;
+        picked-row: Data.picked-row;
+        props: Data.props;
+        show-props <=> Ui.show-props;
+        changed busy => { root.busy = self.busy; }
+        pick(i) => { Data.pick(i); }
+        open(i) => { Data.open(i); }
+        fold(i) => { Data.fold(i); }
+        filter(t) => { Data.filter(t); }
+        act(a, i) => { Data.tree-act(a, i); }
+        pin => { root.turn(); }
+        close => { Ui.pane-sessions = false; Ui.grab += 1; Data.view-changed(); }
+    }
+    if Ui.pane-tabs: TabPane { vertical-stretch: 1; pinned: Ui.left-pin; pin => { root.turn(); } }
+}
+
+component TunnelPane inherits Rectangle {
+    background: Theme.hull;
+    private property <int> chosen: -1;
+    VerticalLayout {
+        PaneTitle { title: "Tunneling"; close => { Ui.pane-tunnels = false; Data.view-changed(); } }
+        // Shown by the rows: the row under the pointer has to be chosen first.
+        menu := ContextMenuArea {
+            enabled: false;
+            vertical-stretch: 1;
+            Menu {
+                MenuItem { title: "Add..."; enabled: Data.connected; activated => { Data.tunnel-act("add", 0); } }
+                MenuItem { title: "Remove"; enabled: root.chosen >= 0; activated => { Data.tunnel-act("remove", root.chosen); root.chosen = -1; } }
+                MenuItem { title: "Copy Listening Address"; enabled: root.chosen >= 0; activated => { Data.tunnel-act("copy", root.chosen); } }
+            }
+            Rectangle {
+                width: 100%;
+                height: 100%;
+                background: Theme.field;
+                TouchArea { pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.chosen = -1; if (e.button == PointerEventButton.right) { menu.show({ x: self.absolute-position.x - menu.absolute-position.x + self.mouse-x, y: self.absolute-position.y - menu.absolute-position.y + self.mouse-y }); } } } }
+                VerticalLayout {
+                    Rectangle {
+                        height: 21px;
+                        for c[i] in ["Type", "Listening", "Destination", "Status"]: Label { x: i == 0 ? 28px : 146px + (i - 1) * 200px; height: 100%; text: c; }
+                    }
+                    Rule1 { }
+                    ListView {
+                        vertical-stretch: 1;
+                        for t[i] in Data.tunnels: Rectangle {
+                            height: 21px;
+                            background: root.chosen == i ? Theme.select : over.has-hover ? Theme.hover.transparentize(50%) : transparent;
+                            over := TouchArea { pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.chosen = i; if (e.button == PointerEventButton.right) { menu.show({ x: self.absolute-position.x - menu.absolute-position.x + self.mouse-x, y: self.absolute-position.y - menu.absolute-position.y + self.mouse-y }); } } } }
+                            Check { x: 7px; width: 18px; height: 100%; label: "Open this tunnel"; on: t.on; toggled => { Data.toggle-tunnel(i); self.on = t.on; } }
+                            for c[k] in t.cells: Label { x: k == 0 ? 28px : 146px + (k - 1) * 200px; width: k == 0 ? 110px : k == 3 ? parent.width - self.x : 190px; height: 100%; text: c; }
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            height: 23px;
+            alignment: start;
+            for t[i] in ["Forwarding Rules"]: Rectangle {
+                width: 118px;
+                background: Theme.field;
+                Label { x: 9px; height: 100%; text: t; }
+            }
+        }
+    }
+}
+
+component ComposeBar inherits Bar {
+    private property <int> to-compose: Ui.to-compose;
+    changed to-compose => { line.take-focus(); }
+    init => { line.take-focus(); }
+    targets := ContextMenuArea {
+        enabled: false;
+        width: 38px;
+        Menu {
+            MenuItem { title: "Current Tab"; checkable: true; checked: Ui.scope == 0; activated => { Ui.scope = 0; } }
+            MenuItem { title: "Visible Tabs"; checkable: true; checked: Ui.scope == 1; activated => { Ui.scope = 1; } }
+            MenuItem { title: "All Tabs"; checkable: true; checked: Ui.scope == 2; activated => { Ui.scope = 2; } }
+        }
+        ToolBtn { icon: Icons.compose; label: "Send to"; arrow: true; clicked => { targets.show({ x: 0px, y: 0px }); } dropped => { targets.show({ x: 0px, y: 0px }); } }
+    }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        FocusScope {
+            height: 24px;
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            key-pressed(e) => {
+                if (e.text == Key.Escape) { Ui.grab += 1; return accept; }
+                return reject;
+            }
+            line := Field {
+                width: 100%;
+                label: "Compose bar";
+                frame: false;
+                placeholder: Ui.scope == 0 ? "Send text to the current tab only" : Ui.scope == 1 ? "Send text to all visible tabs" : "Send text to all tabs";
+                drop: true;
+                choices: Data.composed;
+                text <=> Ui.draft;
+                picked(i) => { self.text = Data.composed[i]; }
+                accepted(t) => { Data.send(t); self.text = ""; }
+            }
+        }
+    }
+}
+
+component ToolSet inherits Press {
+    label: "Command Set";
+    tabbed: false;
+    y: 3px;
+    width: 100%;
+    height: 22px;
+    background: self.down ? Theme.press : self.hover ? Theme.hover : transparent;
+    Icon { x: parent.width - 16px; source: Icons.down; }
+    @children
+}
+
+component CommandBar inherits Bar {
+    private property <int> chosen;
+    VerticalLayout { alignment: center; IconBtn { icon: Icons.buttons; label: "Quick Commands"; clicked => { Data.act("commands", 0); } } }
+    if Data.command-sets.length > 1: sets := ContextMenuArea {
+        enabled: false;
+        width: chosen-set.preferred-width + 26px;
+        Menu { for s[i] in Data.command-sets: MenuItem { title: s; checkable: true; checked: s == Data.command-set; activated => { Data.command-act("set", i); } } }
+        ToolSet { chosen-set := Label { x: 6px; height: 100%; text: Data.command-set; } clicked => { sets.show({ x: 0px, y: 26px }); } }
+    }
+    for c[i] in Data.commands: Rectangle {
+        width: words.preferred-width + 20px;
+        ContextMenuArea {
+            Menu {
+                MenuItem { title: "Edit..."; activated => { Data.command-act("edit", c.id); } }
+                MenuItem { title: "Remove"; activated => { Data.command-act("remove", c.id); } }
+            }
+            // The menu lies around the button. On top of it, it would keep clicks away.
+            Press {
+                y: 3px;
+                width: 100%;
+                height: 22px;
+                tabbed: false;
+                label: "Run \{c.name}";
+                background: self.down ? Theme.press : self.hover ? Theme.hover : Theme.button;
+                border-width: 1px;
+                border-color: Theme.line;
+                clicked => { Data.run-command(c.id); }
+                words := Label { x: 10px; height: 100%; text: c.name; overflow: clip; }
+            }
+        }
+    }
+    TouchArea {
+        horizontal-stretch: 1;
+        double-clicked => { Data.command-act("add", 0); }
+        Label { x: 8px; height: 100%; width: parent.width - 10px; text: Data.commands.length == 0 ? "Double click here to add a new button." : ""; color: Theme.soft; font-size: Theme.small; }
+    }
+}
+
+component StatusBar inherits Rectangle {
+    private property <image> none;
+    height: 23px;
+    vertical-stretch: 0;
+    background: Theme.hull;
+    Rectangle { height: 1px; y: 0px; background: Theme.line; }
+    sessions := ContextMenuArea {
+        enabled: false;
+        width: 0px;
+        height: 0px;
+        x: 0px;
+        y: 0px;
+        Menu {
+            for t[k] in Data.groups.length == 1 ? Data.groups[0].tabs : []: MenuItem { title: "\{t.number} \{t.title}"; activated => { Data.select-tab(Data.groups[0].id, k); } }
+            for g[i] in Data.groups.length > 1 ? Data.groups : []: Menu {
+                title: "Tab Group \{i + 1}";
+                for t[k] in g.tabs: MenuItem { title: "\{t.number} \{t.title}"; activated => { Data.select-tab(g.id, k); } }
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-top: 1px;
+        padding-left: 8px;
+        padding-right: 6px;
+        Label { text: Data.message != "" ? Data.message : Data.status.address; font-size: Theme.small; horizontal-stretch: 1; min-width: 60px; }
+        if Ui.typing != 0: Cell { text: Ui.typing == 1 ? "Typing goes to visible tabs" : "Typing goes to all tabs"; ink: Theme.bad; pressable: true; clicked => { Ui.typing = 0; } }
+        if Data.status.protocol != "": Cell { text: Data.status.protocol; hint: Data.status.note; icon: Data.status.secure && Data.status.protocol == "SSH2" ? Icons.lock : root.none; }
+        if Data.status.term != "": Cell { text: Data.status.term; }
+        if Data.status.size != "": Cell { text: Data.status.size; }
+        if Data.status.place != "": Cell { text: Data.status.place; }
+        Cell { text: Data.status.sessions; pressable: true; clicked => { sessions.show({ x: self.absolute-position.x - root.absolute-position.x, y: 0px }); } }
+        HorizontalLayout {
+            alignment: center;
+            IconBtn { size: 20px; inner: 12px; icon: Icons.up; label: "Previous tab"; clicked => { Data.act("go", -1); } }
+            IconBtn { size: 20px; inner: 12px; icon: Icons.down; label: "Next tab"; clicked => { Data.act("go", 1); } }
+        }
+        Cell { text: "CAP"; line: false; ink: Data.caps ? Theme.text : Theme.dim; }
+        Cell { text: "NUM"; line: false; ink: Data.num ? Theme.text : Theme.dim; }
+    }
+}
+
+export component MainWindow inherits Window {
+    MenuWatch { }
+    title: Data.window-title;
+    icon: @image-url("icons/app.svg");
+    preferred-width: 1180px;
+    preferred-height: 760px;
+    min-width: 560px;
+    min-height: 340px;
+    background: Ui.strength < 1 ? transparent : Theme.hull;
+    default-font-family: Theme.ui-font;
+    default-font-size: Theme.body;
+    full-screen <=> Ui.full-screen;
+    always-on-top: Ui.on-top;
+    private property <bool> dark: Theme.dark;
+    private property <float> strength: Ui.strength;
+    changed strength => { Theme.strength = Ui.strength; }
+    init => { Theme.strength = Ui.strength; Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; Room.width = root.width; Room.height = root.height; keys.focus(); }
+    changed dark => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
+    changed width => { Room.width = root.width; }
+    changed height => { Room.height = root.height; }
+    private property <bool> bars: !Ui.simple && !Ui.full-screen;
+    menus := MenuBar {
+        visible: !Ui.simple && !Ui.full-screen && !Ui.locked;
+        Menu {
+            title: "File";
+            MenuItem { title: "New..."; icon: Icons.new; shortcut: Ui.alt-free ? @keys(Alt + N) : @keys(); activated => { Data.act("new", 0); } }
+            MenuItem { title: "Open..."; icon: Icons.open; shortcut: Ui.alt-free ? @keys(Alt + O) : @keys(); activated => { Data.act("open", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Disconnect"; icon: Icons.unlink; shortcut: Ui.alt-free ? @keys(Alt + C) : @keys(); enabled: Data.connected; activated => { Data.act("disconnect", 0); } }
+            MenuItem { title: "Reconnect"; icon: Icons.relink; shortcut: @keys(Control + Shift + R); enabled: !Data.connected && Data.several; activated => { Data.act("reconnect", 0); } }
+            MenuItem { title: "Reconnect All"; enabled: Data.several; activated => { Data.act("reconnect-all", 0); } }
+            MenuItem { title: "Disconnect All"; enabled: Data.several; activated => { Data.act("disconnect-all", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Save Session As..."; icon: Icons.save-as; enabled: Data.several; activated => { Data.act("save-session", 0); } }
+            MenuItem { title: "Import..."; activated => { Data.act("import", 0); } }
+            MenuItem { title: "Export..."; activated => { Data.act("export", 0); } }
+            MenuSeparator { }
+            Menu {
+                title: "Print";
+                MenuItem { title: "Screen..."; icon: Icons.printer; enabled: Data.several; activated => { Data.act("print", 0); } }
+                MenuItem { title: "Selected..."; enabled: Data.several; activated => { Data.act("print-selection", 0); } }
+                MenuItem { title: "All..."; enabled: Data.several; activated => { Data.act("print-all", 0); } }
+            }
+            MenuSeparator { }
+            Menu {
+                title: "Transfer";
+                MenuItem { title: "New File Transfer"; icon: Icons.session-files; shortcut: @keys(Control + Alt + F); activated => { Data.act("files", 0); } }
+                MenuSeparator { }
+                MenuItem { title: "Send with ZMODEM..."; enabled: Data.connected; activated => { Data.act("zmodem-send", 0); } }
+                MenuItem { title: "Receive with ZMODEM..."; enabled: Data.connected; activated => { Data.act("zmodem-get", 0); } }
+                MenuItem { title: "Send with YMODEM..."; enabled: Data.connected; activated => { Data.act("ymodem-send", 0); } }
+                MenuItem { title: "Receive with YMODEM..."; enabled: Data.connected; activated => { Data.act("ymodem-get", 0); } }
+                MenuItem { title: "Send with XMODEM..."; enabled: Data.connected; activated => { Data.act("xmodem-send", 0); } }
+                MenuItem { title: "Receive with XMODEM..."; enabled: Data.connected; activated => { Data.act("xmodem-get", 0); } }
+                MenuSeparator { }
+                MenuItem { title: "Send as Text..."; enabled: Data.connected; activated => { Data.act("send-file", 0); } }
+            }
+            Menu {
+                title: "Log";
+                MenuItem { title: "Start..."; icon: Icons.log-start; enabled: !Data.logging && Data.several; activated => { Data.act("log-start", 0); } }
+                MenuItem { title: "Stop"; icon: Icons.log-stop; enabled: Data.logging; activated => { Data.act("log-stop", 0); } }
+                MenuSeparator { }
+                MenuItem { title: "View"; icon: Icons.log-view; activated => { Data.act("log-view", 0); } }
+                MenuItem { title: "Open Log Folder"; activated => { Data.act("log-folder", 0); } }
+            }
+            MenuSeparator { }
+            MenuItem { title: "Current Session Properties..."; icon: Icons.props; shortcut: Ui.alt-free ? @keys(Alt + P) : @keys(); enabled: Data.several; activated => { Data.act("properties", 0); } }
+            MenuItem { title: "Default Session Properties..."; activated => { Data.act("properties", 1); } }
+            MenuSeparator { }
+            Menu {
+                title: "Recent Sessions";
+                for r in Data.recent: MenuItem { title: r.name; activated => { Data.open(r.id); } }
+            }
+            MenuSeparator { }
+            MenuItem { title: "Exit"; activated => { Data.act("exit", 0); } }
+        }
+        Menu {
+            title: "Edit";
+            MenuItem { title: "Copy"; icon: Icons.copy; shortcut: @keys(Control + Shift + C); activated => { Data.act("copy", 0); } }
+            MenuItem { title: "Copy as RTF"; enabled: Data.several; activated => { Data.act("copy-rtf", 0); } }
+            MenuItem { title: "Paste"; icon: Icons.paste; shortcut: @keys(Control + Shift + V); activated => { Data.act("paste", 0); } }
+            MenuItem { title: "Paste the Selection"; shortcut: Ui.alt-free ? @keys(Alt + Insert) : @keys(); activated => { Data.act("paste-selection", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Select All"; activated => { Data.act("select-all", 0); } }
+            MenuItem { title: "Select Screen"; activated => { Data.act("select-screen", 0); } }
+            MenuSeparator { }
+            Menu {
+                title: "To Text Editor";
+                MenuItem { title: "Selected"; activated => { Data.act("edit-selection", 0); } }
+                MenuItem { title: "Screen"; activated => { Data.act("edit-screen", 0); } }
+                MenuItem { title: "All"; activated => { Data.act("edit-all", 0); } }
+            }
+            MenuSeparator { }
+            MenuItem { title: "Find..."; icon: Icons.search; shortcut: @keys(Control + Shift + F); activated => { Data.act("find", 0); } }
+            MenuItem { title: "Find Next"; enabled: Ui.search != ""; activated => { Data.find(Ui.search, false); } }
+            MenuItem { title: "Find Previous"; enabled: Ui.search != ""; activated => { Data.find(Ui.search, true); } }
+            MenuSeparator { }
+            MenuItem { title: "Reset Terminal"; activated => { Data.act("reset", 0); } }
+            MenuItem { title: "Reset Font Size"; shortcut: @keys(Control + "0"); activated => { Data.act("normal", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Clear Screen"; shortcut: @keys(Control + Shift + L); activated => { Data.act("clear-screen", 0); } }
+            MenuItem { title: "Clear Scrollback"; shortcut: @keys(Control + Shift + B); activated => { Data.act("clear-history", 0); } }
+            MenuItem { title: "Clear Screen and Scrollback"; shortcut: @keys(Control + Shift + A); activated => { Data.act("clear-both", 0); } }
+        }
+        Menu {
+            title: "View";
+            Menu {
+                title: "Toolbars";
+                MenuItem { title: "Standard Buttons"; checkable: true; checked: Ui.bar-standard; activated => { Ui.bar-standard = !Ui.bar-standard; Data.view-changed(); } }
+                MenuItem { title: "Address Bar"; checkable: true; checked: Ui.bar-address; activated => { Ui.bar-address = !Ui.bar-address; Data.view-changed(); } }
+                MenuItem { title: "Links Bar"; checkable: true; checked: Ui.bar-links; activated => { Ui.bar-links = !Ui.bar-links; Data.view-changed(); } }
+                MenuItem { title: "Find Bar"; checkable: true; checked: Ui.bar-find; activated => { Data.act("find-bar", 0); } }
+            }
+            MenuItem { title: "Scroll Bar"; checkable: true; checked: Ui.scroll-bar; activated => { Ui.scroll-bar = !Ui.scroll-bar; Data.view-changed(); } }
+            MenuItem { title: "Status Bar"; checkable: true; checked: Ui.bar-status; activated => { Ui.bar-status = !Ui.bar-status; Data.view-changed(); } }
+            MenuSeparator { }
+            MenuItem { title: "Session Tab"; shortcut: @keys(Control + Shift + T); checkable: true; checked: Ui.tab-strip; activated => { Ui.tab-strip = !Ui.tab-strip; Data.view-changed(); } }
+            MenuSeparator { }
+            MenuItem { title: "Compose Bar"; shortcut: Ui.alt-free ? @keys(Alt + I) : @keys(); checkable: true; checked: Ui.bar-compose; activated => { Data.act("compose", 0); } }
+            MenuItem { title: "Quick Command Bar"; checkable: true; checked: Ui.bar-commands; activated => { Ui.bar-commands = !Ui.bar-commands; Data.view-changed(); } }
+            MenuItem { title: "Tunneling Pane"; checkable: true; checked: Ui.pane-tunnels; activated => { Ui.pane-tunnels = !Ui.pane-tunnels; Data.view-changed(); } }
+            MenuItem { title: "Session Manager"; shortcut: Ui.alt-free ? @keys(Alt + M) : @keys(); checkable: true; checked: Ui.pane-sessions; activated => { Ui.pane-sessions = !Ui.pane-sessions; Data.view-changed(); } }
+            MenuItem { title: "Tab Manager"; checkable: true; checked: Ui.pane-tabs; activated => { Ui.pane-tabs = !Ui.pane-tabs; Data.view-changed(); } }
+            MenuItem { title: "File Manager"; checkable: true; checked: Ui.pane-files; activated => { Ui.pane-files = !Ui.pane-files; Data.view-changed(); } }
+            MenuItem { title: "Script Manager"; activated => { Data.act("scripts", 0); } }
+            MenuSeparator { }
+            Menu {
+                title: "Text Size";
+                MenuItem { title: "Larger"; shortcut: @keys(Control + Plus); activated => { Data.act("bigger", 0); } }
+                MenuItem { title: "Smaller"; shortcut: @keys(Control + "-"); activated => { Data.act("smaller", 0); } }
+            }
+            Menu {
+                title: "Theme";
+                MenuItem { title: "Light"; checkable: true; checked: Theme.mode == 0; activated => { Data.act("theme", 0); } }
+                MenuItem { title: "Gray"; checkable: true; checked: Theme.mode == 1; activated => { Data.act("theme", 1); } }
+                MenuItem { title: "Dark"; checkable: true; checked: Theme.mode == 2; activated => { Data.act("theme", 2); } }
+                MenuItem { title: "Dark 2"; checkable: true; checked: Theme.mode == 3; activated => { Data.act("theme", 3); } }
+                MenuItem { title: "Dark 3"; checkable: true; checked: Theme.mode == 4; activated => { Data.act("theme", 4); } }
+            }
+            MenuSeparator { }
+            MenuItem { title: "Simple"; shortcut: Ui.alt-free ? @keys(Alt + S) : @keys(); checkable: true; checked: Ui.simple; activated => { Ui.simple = !Ui.simple; } }
+            MenuItem { title: "Transparent"; checkable: true; checked: Ui.strength < 1; activated => { Data.act("see-through", 0); } }
+            MenuItem { title: "Always on Top"; shortcut: Ui.alt-free ? @keys(Alt + A) : @keys(); checkable: true; checked: Ui.on-top; activated => { Ui.on-top = !Ui.on-top; } }
+            MenuSeparator { }
+            MenuItem { title: "Full Screen"; icon: Icons.full; shortcut: @keys(Alt + Return); checkable: true; checked: Ui.full-screen; activated => { Data.act("full-screen", 0); } }
+            MenuItem { title: "Lock Screen"; icon: Icons.lock; activated => { Data.act("lock", 0); } }
+        }
+        Menu {
+            title: "Tools";
+            Menu {
+                title: "Send Key Input To";
+                MenuItem { title: "Current Tab Only"; checkable: true; checked: Ui.typing == 0; activated => { Ui.typing = 0; } }
+                MenuItem { title: "Visible Tabs"; checkable: true; checked: Ui.typing == 1; activated => { Ui.typing = 1; } }
+                MenuItem { title: "All Tabs"; checkable: true; checked: Ui.typing == 2; activated => { Ui.typing = 2; } }
+            }
+            MenuSeparator { }
+            MenuItem { title: "Host Key Manager..."; icon: Icons.host-key; activated => { Data.act("host-keys", 0); } }
+            MenuItem { title: "User Key Manager..."; icon: Icons.user; activated => { Data.act("user-keys", 0); } }
+            MenuItem { title: "New User Key Wizard..."; activated => { Data.act("new-key", 0); } }
+            MenuItem { title: "Agent..."; activated => { Data.act("agent", 0); } }
+            MenuItem { title: "Authentication Profile..."; activated => { Data.act("profiles", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Master Password..."; activated => { Data.act("master", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Color Schemes..."; icon: Icons.view; enabled: Data.several; activated => { Data.act("schemes", 0); } }
+            MenuItem { title: "Key Mapping..."; icon: Icons.keyboard; activated => { Data.act("keys", 0); } }
+            MenuItem { title: "Highlight Sets..."; icon: Icons.highlight; activated => { Data.act("highlights", 0); } }
+            MenuItem { title: "Triggers..."; icon: Icons.trigger; activated => { Data.act("triggers", 0); } }
+            MenuItem { title: "Quick Commands..."; icon: Icons.buttons; activated => { Data.act("commands", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Search on Web"; activated => { Data.act("search-web", 0); } }
+            MenuSeparator { }
+            Menu {
+                title: "Script";
+                MenuItem { title: "Run..."; enabled: Data.several; activated => { Data.act("script-run", 0); } }
+                MenuItem { title: "Stop"; enabled: Data.script-runs; activated => { Data.act("script-stop", 0); } }
+                MenuSeparator { }
+                MenuItem { title: "Start Recording"; enabled: Data.several && !Data.script-records; activated => { Data.act("script-record", 0); } }
+                MenuItem { title: "Stop Recording..."; enabled: Data.script-records; activated => { Data.act("script-save", 0); } }
+            }
+            MenuSeparator { }
+            MenuItem { title: "Open User Data Folder"; activated => { Data.act("folder", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Options..."; icon: Icons.gear; activated => { Data.act("options", 0); } }
+        }
+        Menu {
+            title: "Tab";
+            MenuItem { title: "New Tab"; shortcut: @keys(Shift + Alt + N); activated => { Data.act("new-tab", 0); } }
+            Menu {
+                title: "New Tab Group";
+                MenuItem { title: "Right"; enabled: Data.several; activated => { Data.act("group", 0); } }
+                MenuItem { title: "Bottom"; enabled: Data.several; activated => { Data.act("group", 1); } }
+                MenuItem { title: "Top"; enabled: Data.several; activated => { Data.act("group", 2); } }
+                MenuItem { title: "Left"; enabled: Data.several; activated => { Data.act("group", 3); } }
+            }
+            Menu {
+                title: "Arrange";
+                MenuItem { title: "Tile"; activated => { Data.act("arrange", 0); } }
+                MenuItem { title: "Horizontally"; activated => { Data.act("arrange", 1); } }
+                MenuItem { title: "Vertically"; activated => { Data.act("arrange", 2); } }
+                MenuItem { title: "Merge All Tab Groups"; activated => { Data.act("arrange", 3); } }
+            }
+            MenuSeparator { }
+            MenuItem { title: "Tab to Window"; enabled: Data.several; activated => { Data.act("tab-window", 0); } }
+            MenuItem { title: "Split Vertically"; enabled: Data.several; activated => { Data.act("split", 0); } }
+            MenuItem { title: "Split Horizontally"; enabled: Data.several; activated => { Data.act("split", 1); } }
+            MenuSeparator { }
+            MenuItem { title: "Duplicate Session"; enabled: Data.several; activated => { Data.act("duplicate", 0); } }
+            MenuItem { title: "Duplicate SSH Channel"; enabled: Data.connected; activated => { Data.act("duplicate", 1); } }
+            MenuSeparator { }
+            MenuItem { title: "Close"; shortcut: @keys(Control + Shift + F4); activated => { Data.act("close-tab", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Lock"; enabled: Data.several; activated => { Data.act("lock-tab", 0); } }
+            MenuItem { title: "Close This Tab Group"; activated => { Data.act("close-group", 0); } }
+            MenuItem { title: "Close Tabs to the Right"; activated => { Data.act("close-right", 0); } }
+            MenuItem { title: "Close All Local Tabs"; activated => { Data.act("close-local", 0); } }
+            MenuItem { title: "Close Other Tabs"; activated => { Data.act("close-others", 0); } }
+            MenuItem { title: "Close All Tabs"; activated => { Data.act("close-all", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Rename..."; enabled: Data.several; activated => { Data.act("rename-tab", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Show New Tab Button"; checkable: true; checked: Ui.plus; activated => { Ui.plus = !Ui.plus; Data.view-changed(); } }
+            MenuItem { title: "Show Numbers"; checkable: true; checked: Ui.numbers; activated => { Ui.numbers = !Ui.numbers; Data.view-changed(); } }
+            MenuItem { title: "Show Terminal Title"; checkable: true; checked: Ui.titles; activated => { Ui.titles = !Ui.titles; Data.view-changed(); } }
+            MenuItem { title: "Show Status Icon"; checkable: true; checked: Ui.dots; activated => { Ui.dots = !Ui.dots; Data.view-changed(); } }
+            Menu {
+                title: "Max Tab Width";
+                MenuItem { title: "Small"; checkable: true; checked: Ui.tab-width == 110px; activated => { Ui.tab-width = 110px; Data.view-changed(); } }
+                MenuItem { title: "Medium"; checkable: true; checked: Ui.tab-width == 180px; activated => { Ui.tab-width = 180px; Data.view-changed(); } }
+                MenuItem { title: "Large"; checkable: true; checked: Ui.tab-width == 300px; activated => { Ui.tab-width = 300px; Data.view-changed(); } }
+            }
+            MenuSeparator { }
+            MenuItem { title: "Next Tab Group"; shortcut: @keys(Control + Shift + Tab); activated => { Data.act("next-group", 0); } }
+            Menu {
+                title: "Go to Tab";
+                MenuItem { title: "Tab 1"; shortcut: Ui.alt-free ? @keys(Alt + "1") : @keys(); activated => { Data.act("tab", 1); } }
+                MenuItem { title: "Tab 2"; shortcut: Ui.alt-free ? @keys(Alt + "2") : @keys(); activated => { Data.act("tab", 2); } }
+                MenuItem { title: "Tab 3"; shortcut: Ui.alt-free ? @keys(Alt + "3") : @keys(); activated => { Data.act("tab", 3); } }
+                MenuItem { title: "Tab 4"; shortcut: Ui.alt-free ? @keys(Alt + "4") : @keys(); activated => { Data.act("tab", 4); } }
+                MenuItem { title: "Tab 5"; shortcut: Ui.alt-free ? @keys(Alt + "5") : @keys(); activated => { Data.act("tab", 5); } }
+                MenuItem { title: "Tab 6"; shortcut: Ui.alt-free ? @keys(Alt + "6") : @keys(); activated => { Data.act("tab", 6); } }
+                MenuItem { title: "Tab 7"; shortcut: Ui.alt-free ? @keys(Alt + "7") : @keys(); activated => { Data.act("tab", 7); } }
+                MenuItem { title: "Tab 8"; shortcut: Ui.alt-free ? @keys(Alt + "8") : @keys(); activated => { Data.act("tab", 8); } }
+                MenuItem { title: "Tab 9"; shortcut: Ui.alt-free ? @keys(Alt + "9") : @keys(); activated => { Data.act("tab", 9); } }
+                MenuItem { title: "Tab 10"; shortcut: Ui.alt-free ? @keys(Alt + "0") : @keys(); activated => { Data.act("tab", 10); } }
+            }
+        }
+        Menu {
+            title: "Window";
+            MenuItem { title: "New Window"; shortcut: @keys(Control + Alt + N); activated => { Data.act("window", 0); } }
+            MenuItem { title: "Close All"; activated => { Data.act("close-all", 0); } }
+            MenuItem { title: "Close All But This"; activated => { Data.act("close-others", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "Next"; shortcut: Ui.alt-free ? @keys(Alt + RightArrow) : @keys(); activated => { Data.act("go", 1); } }
+            MenuItem { title: "Previous"; shortcut: Ui.alt-free ? @keys(Alt + LeftArrow) : @keys(); activated => { Data.act("go", -1); } }
+            MenuSeparator { }
+            MenuItem { title: "Tile Horizontally"; activated => { Data.act("arrange", 1); } }
+            MenuItem { title: "Tile Vertically"; activated => { Data.act("arrange", 2); } }
+            MenuSeparator { }
+            MenuItem { title: "New Terminal"; icon: Icons.session; shortcut: @keys(Control + Alt + T); activated => { Data.act("shell", 0); } }
+            MenuItem { title: "New File Transfer"; icon: Icons.session-files; activated => { Data.act("files", 0); } }
+            MenuSeparator { }
+            for t[i] in Data.groups[0].tabs: MenuItem { title: "\{t.number} \{t.title}"; checkable: true; checked: i == Data.groups[0].current && Data.focus == Data.groups[0].id; activated => { Data.select-tab(Data.groups[0].id, i); } }
+        }
+        Menu {
+            title: "Help";
+            MenuItem { title: "Key Mapping"; icon: Icons.help; activated => { Data.act("keys", 0); } }
+            MenuSeparator { }
+            MenuItem { title: "About Zshell"; activated => { Data.act("about", 0); } }
+        }
+    }
+    forward-focus: keys;
+    keys := FocusScope {
+        focus-on-click: false;
+        opacity: Ui.strength;
+        if Ui.strength < 1: Rectangle { background: Theme.hull; }
+        VerticalLayout {
+            if root.bars && Ui.bar-standard: ButtonBar { }
+            if root.bars && Ui.bar-address: Bar {
+                private property <int> aim: Ui.to-address;
+                changed aim => { place.select-all(); }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    place := Field {
+                        text <=> Data.address;
+                        label: "Address";
+                        frame: false;
+                        icon: Data.connected && Data.status.secure ? Icons.lock : Icons.globe;
+                        placeholder: "ssh://user@host:port";
+                        drop: true;
+                        choices: Data.addresses;
+                        picked(i) => { Data.address = Data.addresses[i]; Data.connect(Data.address); }
+                        accepted(t) => { Data.connect(t); }
+                    }
+                }
+            }
+            if root.bars && Ui.bar-links: LinksBar { links: Data.links; add => { Data.act("add-link", 0); } open(id) => { Data.open(id); } }
+            if Ui.bar-find: FindBar { }
+            middle := Rectangle {
+                vertical-stretch: 1;
+                private property <bool> left: root.bars && (Ui.pane-sessions || Ui.pane-tabs);
+                private property <bool> right: root.bars && Ui.pane-files;
+                HorizontalLayout {
+                    if middle.left && !Ui.left-pin: EdgeTabs { names: Ui.pane-sessions && Ui.pane-tabs ? ["Session Manager", "Tab Manager"] : Ui.pane-tabs ? ["Tab Manager"] : ["Session Manager"]; peek => { Ui.left-peek = true; } }
+                    if middle.left && Ui.left-pin: LeftPanes { width: Ui.left-width; }
+                    if middle.left && Ui.left-pin: Sash { moved(by) => { Ui.left-width = clamp(Ui.left-width + by, 120px, root.width * 0.6); } }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        Workspace { vertical-stretch: 1; }
+                        if root.bars && Ui.pane-tunnels: Sash { upright: false; moved(by) => { Ui.low-height = clamp(Ui.low-height - by, 80px, root.height * 0.6); } }
+                        if root.bars && Ui.pane-tunnels: TunnelPane { height: Ui.low-height; }
+                    }
+                    if middle.right && Ui.right-pin: Sash { moved(by) => { Ui.right-width = clamp(Ui.right-width - by, 120px, root.width * 0.6); } }
+                    if middle.right && Ui.right-pin: FilePane { width: Ui.right-width; pin => { Ui.right-pin = false; Ui.grab += 1; Data.view-changed(); } }
+                    if middle.right && !Ui.right-pin: EdgeTabs { right: true; names: ["File Manager"]; peek => { Ui.right-peek = true; } }
+                }
+                if self.left && !Ui.left-pin && Ui.left-peek: Peek {
+                    x: 21px;
+                    width: parent.width - 21px;
+                    wide: Ui.left-width;
+                    busy: panes.busy;
+                    done => { Ui.left-peek = false; Ui.grab += 1; }
+                    panes := LeftPanes { }
+                }
+                if self.right && !Ui.right-pin && Ui.right-peek: Peek {
+                    x: 0px;
+                    width: parent.width - 21px;
+                    right: true;
+                    wide: Ui.right-width;
+                    busy: files.busy;
+                    done => { Ui.right-peek = false; Ui.grab += 1; }
+                    files := FilePane { pinned: false; pin => { Ui.right-peek = false; Ui.right-pin = true; Data.view-changed(); } }
+                }
+            }
+            if !Ui.full-screen && Ui.bar-compose: ComposeBar { }
+            if !Ui.full-screen && Ui.bar-commands: CommandBar { }
+            if root.bars && Ui.bar-status: StatusBar { }
+        }
+    }
+    // While a dialog is open, this window does not react.
+    if Ui.blocked: TouchArea { width: 100%; height: 100%; clicked => { Data.act("raise", 0); } }
+    if Ui.locked: LockPane { width: 100%; height: 100%; note: Ui.lock-note; tried(t) => { Data.unlock(t); } }
+}

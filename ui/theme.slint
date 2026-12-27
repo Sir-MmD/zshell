@@ -1,0 +1,166 @@
+// Every colour, size and font of the interface comes from here.
+import "fonts/IBMPlexSansCondensed-Regular.ttf";
+import "fonts/IBMPlexSansCondensed-Medium.ttf";
+import "fonts/IBMPlexSansCondensed-SemiBold.ttf";
+import "fonts/IBMPlexMono-Regular.ttf";
+import "fonts/IBMPlexMono-SemiBold.ttf";
+
+export global Theme {
+    // 0 light, 1 gray, 2 dark, 3 dark 2, 4 dark 3
+    in-out property <int> mode: 0;
+    out property <bool> dark: mode >= 2;
+    pure function pick(light: color, gray: color, dark: color, dark2: color, dark3: color) -> color {
+        return mode == 0 ? light : mode == 1 ? gray : mode == 2 ? dark : mode == 3 ? dark2 : dark3;
+    }
+
+    // Surfaces
+    in-out property <float> strength: 1; // Below 1, the desktop shows through the main window
+    out property <color> hull: pick(#f0f0f0, #c9cdd2, #2d3135, #23282e, #17191c);
+    out property <color> dialog: pick(#f5f5f5, #d6d9dd, #31363a, #282d33, #1d2023);
+    out property <color> field: pick(#ffffff, #eceef0, #1f2326, #1a1e22, #0f1113);
+    out property <color> off: pick(#efefef, #d0d4d8, #2a2e32, #22272c, #17191c);
+    out property <color> button: pick(#fdfdfd, #e6e8eb, #3b4146, #323840, #272b30);
+    out property <color> line: pick(#dcdee0, #aeb4ba, #454b50, #3a4149, #2c3136);
+    out property <color> edge: pick(#a4a9ae, #868d94, #5e666d, #515a63, #434a51);
+    out property <color> hover: pick(#dfe3e7, #b9bfc5, #41474d, #363d45, #2a2f34);
+    out property <color> press: pick(#cfd5db, #a9b0b7, #4c535a, #424a53, #353b41);
+    out property <color> shade: pick(#e6e9ee, #bcc2c8, #373c41, #2d333a, #212529);
+
+    // Text
+    out property <color> text: pick(#15181a, #101315, #e4e7e9, #dfe4e9, #d9dcdf);
+    out property <color> soft: pick(#6d747b, #4b5259, #a2aab1, #98a3ad, #8b9399);
+    out property <color> dim: pick(#a5abb1, #858c93, #6b737a, #636d76, #575e64);
+
+    // Blue marks what is active
+    out property <color> accent: pick(#3b95dc, #2f7fc0, #3b8fd3, #3b8fd3, #2f7fc0);
+    out property <color> idle: pick(#8e979f, #7b848c, #636c74, #56606a, #464e55);
+    out property <color> on-accent: #ffffff;
+    out property <color> select: pick(#cbe4f8, #a9cbe8, #25506f, #22496a, #1b3f5c);
+
+    out property <color> good: pick(#17b53a, #109a2f, #3fd165, #3fd165, #33bd58);
+    out property <color> bad: pick(#e2362c, #cc2a21, #ff6a5e, #ff6a5e, #ee5a4e);
+    out property <color> note: pick(#2a4fa0, #1f418c, #8fb4ef, #8fb4ef, #7ea3df);
+
+    out property <string> ui-font: "IBM Plex Sans Condensed";
+    out property <string> mono-font: "IBM Plex Mono";
+    out property <length> small: 12px;
+    out property <length> body: 13px;
+    out property <length> control: 24px;
+    out property <length> row: 19px;
+
+    // Colours a tab can have: standard, red, purple, yellow, green
+    public pure function tab(which: int) -> color {
+        return which == 1 ? #cf4b41 : which == 2 ? #8a5cc0 : which == 3 ? #c99a14 : which == 4 ? #35986a : accent;
+    }
+}
+
+export global Icons {
+    out property <image> addr: @image-url("icons/addr.svg");
+    out property <image> alert: @image-url("icons/alert.svg");
+    out property <image> arrange: @image-url("icons/arrange.svg");
+    out property <image> back: @image-url("icons/back.svg");
+    out property <image> bookmark: @image-url("icons/bookmark.svg");
+    out property <image> buttons: @image-url("icons/buttons.svg");
+    out property <image> case: @image-url("icons/case.svg");
+    out property <image> check: @image-url("icons/check.svg");
+    out property <image> clock: @image-url("icons/clock.svg");
+    out property <image> close: @image-url("icons/close.svg");
+    out property <image> compose: @image-url("icons/compose.svg");
+    out property <image> computer: @image-url("icons/computer.svg");
+    out property <image> copy: @image-url("icons/copy.svg");
+    out property <image> cut: @image-url("icons/cut.svg");
+    out property <image> down: @image-url("icons/down.svg");
+    out property <image> dropdown: @image-url("icons/dropdown.svg");
+    out property <image> filter: @image-url("icons/filter.svg");
+    out property <image> folder-blue: @image-url("icons/folder-blue.svg");
+    out property <image> folder-link: @image-url("icons/folder-link.svg");
+    out property <image> folder-up: @image-url("icons/folder-up.svg");
+    out property <image> folder-yellow: @image-url("icons/folder-yellow.svg");
+    out property <image> font: @image-url("icons/font.svg");
+    out property <image> forward: @image-url("icons/forward.svg");
+    out property <image> full: @image-url("icons/full.svg");
+    out property <image> gear: @image-url("icons/gear.svg");
+    out property <image> globe: @image-url("icons/globe.svg");
+    out property <image> group: @image-url("icons/group.svg");
+    out property <image> help: @image-url("icons/help.svg");
+    out property <image> highlight: @image-url("icons/highlight.svg");
+    out property <image> home: @image-url("icons/home.svg");
+    out property <image> host-key: @image-url("icons/host-key.svg");
+    out property <image> key: @image-url("icons/key.svg");
+    out property <image> keyboard: @image-url("icons/keyboard.svg");
+    out property <image> left: @image-url("icons/left.svg");
+    out property <image> link: @image-url("icons/link.svg");
+    out property <image> link-add: @image-url("icons/link-add.svg");
+    out property <image> lock: @image-url("icons/lock.svg");
+    out property <image> log-start: @image-url("icons/log-start.svg");
+    out property <image> log-stop: @image-url("icons/log-stop.svg");
+    out property <image> log-view: @image-url("icons/log-view.svg");
+    out property <image> more-v: @image-url("icons/more-v.svg");
+    out property <image> new: @image-url("icons/new.svg");
+    out property <image> next: @image-url("icons/next.svg");
+    out property <image> open: @image-url("icons/open.svg");
+    out property <image> options: @image-url("icons/options.svg");
+    out property <image> paper: @image-url("icons/paper.svg");
+    out property <image> paper-link: @image-url("icons/paper-link.svg");
+    out property <image> paste: @image-url("icons/paste.svg");
+    out property <image> pause: @image-url("icons/pause.svg");
+    out property <image> pin: @image-url("icons/pin.svg");
+    out property <image> play: @image-url("icons/play.svg");
+    out property <image> plus: @image-url("icons/plus.svg");
+    out property <image> prev: @image-url("icons/prev.svg");
+    out property <image> printer: @image-url("icons/printer.svg");
+    out property <image> props: @image-url("icons/props.svg");
+    out property <image> put-left: @image-url("icons/put-left.svg");
+    out property <image> put-right: @image-url("icons/put-right.svg");
+    out property <image> refresh2: @image-url("icons/refresh2.svg");
+    out property <image> regex: @image-url("icons/regex.svg");
+    out property <image> relink: @image-url("icons/relink.svg");
+    out property <image> reload: @image-url("icons/reload.svg");
+    out property <image> right: @image-url("icons/right.svg");
+    out property <image> run: @image-url("icons/run.svg");
+    out property <image> save-as: @image-url("icons/save-as.svg");
+    out property <image> script: @image-url("icons/script.svg");
+    out property <image> search: @image-url("icons/search.svg");
+    out property <image> session: @image-url("icons/session.svg");
+    out property <image> session-files: @image-url("icons/session-files.svg");
+    out property <image> session-shell: @image-url("icons/session-shell.svg");
+    out property <image> spin-down: @image-url("icons/spin-down.svg");
+    out property <image> spin-up: @image-url("icons/spin-up.svg");
+    out property <image> tabs: @image-url("icons/tabs.svg");
+    out property <image> to-left: @image-url("icons/to-left.svg");
+    out property <image> to-right: @image-url("icons/to-right.svg");
+    out property <image> trash: @image-url("icons/trash.svg");
+    out property <image> trigger: @image-url("icons/trigger.svg");
+    out property <image> tunnel2: @image-url("icons/tunnel2.svg");
+    out property <image> unlink: @image-url("icons/unlink.svg");
+    out property <image> unpin: @image-url("icons/unpin.svg");
+    out property <image> up: @image-url("icons/up.svg");
+    out property <image> updown: @image-url("icons/updown.svg");
+    out property <image> user: @image-url("icons/user.svg");
+    out property <image> view: @image-url("icons/view.svg");
+    out property <image> warn: @image-url("icons/warn.svg");
+}
+
+// Slint loses the keyboard when a menu closes that has another one open. So everything that takes the
+// keyboard leaves its name here, and takes it back when the menus are gone. Every window has its own copy.
+export global Keys {
+    in-out property <string> holder;
+    in-out property <bool> menu; // A menu is open
+    in-out property <int> beat; // Counts while it is
+    in-out property <int> ended; // Counts the menus that were closed
+}
+
+// Notices that the last menu has closed: menus cannot tell, but they stop counting.
+export component MenuWatch inherits Rectangle {
+    private property <int> seen: -1;
+    width: 0px;
+    height: 0px;
+    Timer {
+        interval: 60ms;
+        running: Keys.menu;
+        triggered => {
+            if (Keys.beat == root.seen) { Keys.menu = false; Keys.ended += 1; }
+            root.seen = Keys.beat;
+        }
+    }
+}

@@ -1,0 +1,555 @@
+// Controls in the style of a classic desktop program: flat, small and dense.
+import { ListView, Palette } from "std-widgets.slint";
+import { Theme, Icons, Keys } from "theme.slint";
+import { ToolRow } from "data.slint";
+
+// The size of the window a control is in, so lists open where there is room.
+export global Room {
+    in-out property <length> width: 1000px;
+    in-out property <length> height: 700px;
+}
+
+export component Icon inherits Image {
+    width: 16px;
+    height: 16px;
+    colorize: Theme.text;
+}
+
+// An icon that keeps its own colours.
+export component Picture inherits Image {
+    width: 16px;
+    height: 16px;
+}
+
+export component Label inherits Text {
+    color: Theme.text;
+    font-size: Theme.body;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// What a tooltip holds.
+export component Hint inherits Rectangle {
+    in property <string> text <=> words.text;
+    HorizontalLayout {
+        padding: 3px;
+        padding-left: 6px;
+        padding-right: 6px;
+        words := Text { color: Theme.text; font-size: Theme.small; }
+    }
+}
+
+export component Note inherits Text {
+    color: Theme.soft;
+    font-size: Theme.small;
+    vertical-alignment: center;
+}
+
+export component Rule1 inherits Rectangle {
+    height: 1px;
+    vertical-stretch: 0;
+    background: Theme.line;
+}
+
+export component Upright inherits Rectangle {
+    width: 1px;
+    horizontal-stretch: 0;
+    background: Theme.line;
+}
+
+// Clickable base: mouse, Enter and Space, focus mark and accessibility in one place.
+export component Press inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> tabbed: true;
+    out property <bool> hover: ta.has-hover;
+    out property <bool> down: ta.pressed;
+    out property <bool> has-focus: fs.has-focus;
+    callback clicked();
+    callback double-clicked();
+    public function take-focus() { fs.focus(); }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    fs := FocusScope {
+        enabled: root.enabled && root.tabbed;
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+        double-clicked => { root.double-clicked(); }
+    }
+    @children
+}
+
+export component Btn inherits Press {
+    in property <string> text;
+    // The one that Enter stands for.
+    in property <bool> main;
+    label: text;
+    height: Theme.control;
+    min-width: 82px;
+    horizontal-stretch: 0;
+    border-radius: 2px;
+    background: !root.enabled ? Theme.off : root.down ? Theme.press : root.hover ? Theme.hover : Theme.button;
+    border-width: 1px;
+    border-color: !root.enabled ? Theme.line : root.main || root.hover || root.has-focus ? Theme.accent : Theme.edge;
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        Text {
+            text: root.text;
+            color: root.enabled ? Theme.text : Theme.dim;
+            font-size: Theme.body;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    if root.has-focus: Rectangle {
+        x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px;
+        border-width: 1px;
+        border-color: Theme.dim;
+    }
+}
+
+export component IconBtn inherits Press {
+    in property <image> icon;
+    in property <bool> active;
+    in property <length> size: 23px;
+    in property <length> inner: 16px;
+    tabbed: false;
+    width: size;
+    height: size;
+    background: active ? Theme.press : root.down ? Theme.press : root.hover ? Theme.hover : transparent;
+    Icon {
+        width: root.inner;
+        height: root.inner;
+        source: root.icon;
+        opacity: root.enabled ? 1 : 0.32;
+    }
+    if root.hover && root.label != "": Tooltip { Hint { text: root.label; } }
+}
+
+// The list below a combo box. Opens upwards when there is no room below.
+export component DropList inherits Rectangle {
+    in property <[string]> choices;
+    in property <int> current: -1;
+    callback picked(int);
+    private property <length> tall: min(14, max(1, choices.length)) * 21px + 2px;
+    public function open() { if (choices.length > 0) { menu.show(); } }
+    menu := PopupWindow {
+        y: root.absolute-position.y + root.height + root.tall > Room.height && root.absolute-position.y > root.tall ? -root.tall : root.height;
+        width: root.width;
+        height: root.tall;
+        Rectangle {
+            background: Theme.field;
+            border-width: 1px;
+            border-color: Theme.edge;
+            ListView {
+                x: 1px;
+                y: 1px;
+                width: parent.width - 2px;
+                height: parent.height - 2px;
+                for choice[i] in root.choices: Press {
+                    height: 21px;
+                    tabbed: false;
+                    label: choice;
+                    background: self.hover ? Theme.accent : i == root.current ? Theme.select : transparent;
+                    clicked => { root.picked(i); menu.close(); }
+                    Label { x: 6px; width: parent.width - 10px; height: 100%; text: choice; color: parent.hover ? Theme.on-accent : Theme.text; }
+                }
+            }
+        }
+    }
+}
+
+// A single line of text. With `choices` it has a list to pick from.
+export component Field inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <string> label: placeholder;
+    in property <image> icon;
+    in property <bool> painted; // The icon keeps its own colours
+    in property <bool> mono;
+    in property <bool> secret;
+    in property <bool> enabled: true;
+    in property <bool> read-only;
+    in property <bool> drop;
+    in property <[string]> choices;
+    in property <bool> frame: true;
+    out property <bool> has-focus: input.has-focus;
+    callback accepted(string);
+    callback edited(string);
+    callback picked(int);
+    callback left();
+    public function take-focus() { input.focus(); }
+    public function select-all() { input.focus(); input.select-all(); }
+    height: Theme.control;
+    min-width: 40px;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    background: root.enabled ? Theme.field : Theme.off;
+    border-width: root.frame ? 1px : 0px;
+    border-color: input.has-focus ? Theme.accent : root.enabled ? Theme.edge : Theme.line;
+    HorizontalLayout {
+        padding-left: 5px;
+        padding-right: root.drop ? 1px : 5px;
+        spacing: 5px;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; colorize: root.painted ? transparent : Theme.soft; }
+        }
+        Rectangle {
+            clip: true;
+            Text {
+                x: 0;
+                width: 100%;
+                height: 100%;
+                visible: input.text == "";
+                text: root.placeholder;
+                color: Theme.soft;
+                font-size: Theme.body;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            input := TextInput {
+                x: 0;
+                width: 100%;
+                height: 100%;
+                enabled: root.enabled;
+                read-only: root.read-only;
+                color: root.enabled ? Theme.text : Theme.dim;
+                font-family: root.mono ? Theme.mono-font : Theme.ui-font;
+                font-size: root.mono ? 12px : Theme.body;
+                input-type: root.secret ? InputType.password : InputType.text;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.on-accent;
+                vertical-alignment: center;
+                accessible-label: root.label;
+                accepted => { root.accepted(self.text); }
+                edited => { root.edited(self.text); }
+                changed has-focus => { if (self.has-focus) { Keys.holder = root.label; } else { root.left(); } }
+                private property <int> back: Keys.ended;
+                changed back => { if (Keys.holder == root.label) { self.focus(); } }
+            }
+        }
+        if root.drop: Press {
+            width: 17px;
+            tabbed: false;
+            label: "Show the list";
+            enabled: root.enabled;
+            background: self.hover ? Theme.hover : transparent;
+            clicked => { list.open(); }
+            Icon { source: Icons.dropdown; width: 14px; height: 14px; opacity: root.enabled ? 1 : 0.4; }
+        }
+    }
+    list := DropList {
+        width: 100%;
+        height: 100%;
+        choices: root.choices;
+        picked(i) => { root.picked(i); input.focus(); }
+    }
+}
+
+export component Combo inherits Press {
+    in property <[string]> choices;
+    in-out property <int> current;
+    callback picked(int);
+    height: Theme.control;
+    min-width: 60px;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    background: root.enabled ? Theme.field : Theme.off;
+    border-width: 1px;
+    border-color: root.has-focus || root.hover ? Theme.accent : root.enabled ? Theme.edge : Theme.line;
+    accessible-role: combobox;
+    accessible-value: choices[current];
+    clicked => { list.open(); }
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 3px;
+        Label { text: root.choices[root.current]; horizontal-stretch: 1; color: root.enabled ? Theme.text : Theme.dim; }
+        VerticalLayout { alignment: center; Icon { source: Icons.down; width: 12px; height: 12px; opacity: root.enabled ? 1 : 0.4; } }
+    }
+    list := DropList {
+        width: 100%;
+        height: 100%;
+        choices: root.choices;
+        current: root.current;
+        picked(i) => { root.current = i; root.picked(i); }
+    }
+}
+
+// A number with arrows.
+export component Spin inherits HorizontalLayout {
+    in-out property <string> text;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <int> least: 0;
+    callback edited(string);
+    private property <length> total: 72px;
+    horizontal-stretch: 0;
+    function step(by: int) { root.text = max(root.least, root.text.to-float() + by); root.edited(root.text); }
+    Field {
+        width: root.total - 16px;
+        text <=> root.text;
+        label: root.label;
+        enabled: root.enabled;
+        edited(t) => { root.edited(t); }
+    }
+    VerticalLayout {
+        width: 17px;
+        for up in [true, false]: Press {
+            tabbed: false;
+            enabled: root.enabled;
+            label: up ? "More" : "Less";
+            background: self.hover ? Theme.hover : Theme.button;
+            border-width: 1px;
+            border-color: root.enabled ? Theme.edge : Theme.line;
+            clicked => { root.step(up ? 1 : -1); }
+            Icon { width: 9px; height: 9px; source: up ? Icons.spin-up : Icons.spin-down; opacity: root.enabled ? 1 : 0.4; }
+        }
+    }
+}
+
+export component Check inherits Press {
+    in property <string> text;
+    in-out property <bool> on;
+    in property <bool> round;
+    callback toggled();
+    label: text;
+    height: 20px;
+    vertical-stretch: 0;
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    clicked => { if (!root.round) { root.on = !root.on; } root.toggled(); }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 13px;
+                height: 13px;
+                border-radius: root.round ? 6.5px : 0px;
+                background: root.enabled ? Theme.field : Theme.off;
+                border-width: 1px;
+                border-color: root.hover || root.has-focus ? Theme.accent : root.enabled ? Theme.edge : Theme.line;
+                if root.on && !root.round: Icon { source: Icons.check; width: 13px; height: 13px; opacity: root.enabled ? 1 : 0.4; }
+                if root.on && root.round: Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: root.enabled ? Theme.text : Theme.dim; }
+            }
+        }
+        if root.text != "": Text {
+            text: root.text;
+            color: root.enabled ? Theme.text : Theme.dim;
+            font-size: Theme.body;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+// One of several.
+export component Radio inherits Check {
+    round: true;
+    accessible-role: radio-button;
+}
+
+// A frame with a title in its upper edge.
+export component Group inherits Rectangle {
+    in property <string> title;
+    in property <length> inset: 10px;
+    accessible-role: groupbox;
+    accessible-label: root.title;
+    Rectangle {
+        y: 8px;
+        width: 100%;
+        height: parent.height - 8px;
+        border-width: 1px;
+        border-radius: 2px;
+        border-color: Theme.edge;
+        opacity: 0.6;
+    }
+    if root.title != "": Rectangle {
+        x: 7px;
+        y: 0px;
+        width: heading.preferred-width + 6px;
+        height: 17px;
+        background: Theme.dialog;
+        heading := Label { x: 3px; text: root.title; overflow: clip; }
+    }
+    VerticalLayout {
+        padding: root.inset;
+        padding-top: 20px;
+        spacing: 6px;
+        @children
+    }
+}
+
+// The tabs on top of a dialog.
+export component TabHead inherits HorizontalLayout {
+    in property <[string]> tabs;
+    in-out property <int> current;
+    // Asks before the page changes, for pages that must be filled in first.
+    callback wanted(int);
+    height: 24px;
+    alignment: start;
+    for t[i] in root.tabs: Press {
+        label: t;
+        accessible-role: AccessibleRole.tab;
+        accessible-item-selected: i == root.current;
+        clicked => { root.wanted(i); }
+        Rectangle {
+            y: i == root.current ? 0px : 2px;
+            height: i == root.current ? parent.height + 1px : parent.height - 2px;
+            background: i == root.current ? Theme.dialog : parent.hover ? Theme.hover : Theme.hull;
+            border-width: 1px;
+            border-color: Theme.line;
+            if i == root.current: Rectangle { x: 1px; y: parent.height - 1px; width: parent.width - 2px; height: 1px; background: Theme.dialog; }
+        }
+        HorizontalLayout {
+            padding-left: 9px;
+            padding-right: 9px;
+            Text { text: t; color: Theme.text; font-size: Theme.body; vertical-alignment: center; }
+        }
+    }
+}
+
+export component StateDot inherits Rectangle {
+    in property <int> state; // 0 idle or connecting, 1 connected, 2 lost, 3 ended
+    in property <bool> bare; // On the blue of an active tab
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: state == 1 ? #19c43f : state >= 2 ? #f03a2e : #c3c9ce;
+    border-width: bare ? 0px : 0.5px;
+    border-color: #00000030;
+}
+
+export component Column inherits HorizontalLayout {
+    in property <string> title;
+    in property <bool> right;
+    in property <int> sorted; // 0 no, 1 up, 2 down
+    in property <length> size;
+    callback clicked();
+    callback resized(length);
+    width: root.size;
+    Press {
+        tabbed: false;
+        label: root.title;
+        background: self.hover ? Theme.hover : transparent;
+        clicked => { root.clicked(); }
+        HorizontalLayout {
+            padding-left: 5px;
+            padding-right: 5px;
+            spacing: 4px;
+            Label { text: root.title; horizontal-stretch: 1; min-width: 0px; horizontal-alignment: root.right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; }
+            if root.sorted != 0: VerticalLayout { alignment: center; Icon { source: root.sorted == 1 ? Icons.spin-up : Icons.spin-down; width: 10px; height: 10px; colorize: Theme.soft; } }
+        }
+    }
+    Rectangle {
+        width: 5px;
+        Rectangle { x: 2px; width: 1px; background: Theme.line; }
+        TouchArea {
+            mouse-cursor: col-resize;
+            moved => { root.resized(max(24px, root.size + self.mouse-x - self.pressed-x)); }
+        }
+    }
+}
+
+// A table of plain text.
+export component Table inherits Rectangle {
+    in property <[string]> columns;
+    in property <[ToolRow]> rows;
+    in-out property <[length]> widths: [150px, 90px, 90px, 200px, 120px, 120px];
+    in-out property <int> current: -1;
+    callback picked(int);
+    callback opened(int);
+    private property <length> total: 1px;
+    background: Theme.field;
+    border-width: 1px;
+    border-color: Theme.edge;
+    clip: true;
+    min-height: 60px;
+    // Columns wider than the table are cut off, and do not push its neighbours away.
+    min-width: 60px;
+    VerticalLayout {
+        width: 100%;
+        padding: 1px;
+        HorizontalLayout {
+            height: 21px;
+            alignment: start;
+            for c[i] in root.columns: Column { title: c; size: root.widths[i]; resized(w) => { root.widths[i] = w; } }
+        }
+        list := ListView {
+            vertical-stretch: 1;
+            for r[i] in root.rows: Press {
+                height: Theme.row;
+                tabbed: false;
+                label: r.cells[0];
+                accessible-role: list-item;
+                accessible-item-selected: i == root.current;
+                background: i == root.current ? Theme.select : self.hover ? Theme.hover.transparentize(50%) : transparent;
+                clicked => { root.current = i; root.picked(i); }
+                double-clicked => { root.opened(i); }
+                HorizontalLayout {
+                    alignment: start;
+                    for c[k] in r.cells: Rectangle { width: root.widths[k]; Label { x: 5px; width: parent.width - 8px; height: 100%; text: c; } }
+                }
+            }
+        }
+    }
+}
+
+// Every dialog is a window of its own that belongs to the window below it.
+export component Dialog inherits Window {
+    // Rust only sees what a window declares itself, so each one passes these on under names of its own.
+    in property <bool> locked; // Another dialog is open above this one
+    callback leave(); // Escape
+    callback go(); // Enter
+    background: Theme.dialog;
+    default-font-family: Theme.ui-font;
+    default-font-size: Theme.body;
+    private property <bool> dark: Theme.dark;
+    init => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; Room.width = root.width; Room.height = root.height; keys.focus(); }
+    changed dark => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
+    changed width => { Room.width = root.width; }
+    changed height => { Room.height = root.height; }
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { root.leave(); return accept; }
+            if (e.text == Key.Return) { root.go(); return accept; }
+            return reject;
+        }
+        @children
+    }
+    if root.locked: TouchArea { width: 100%; height: 100%; }
+}
+
+// One row of buttons at the lower right of a dialog.
+export component Foot inherits HorizontalLayout {
+    height: Theme.control;
+    vertical-stretch: 0;
+    spacing: 7px;
+    alignment: end;
+}
+
+export component Heading inherits Rectangle {
+    in property <string> text;
+    height: 21px;
+    vertical-stretch: 0;
+    background: Theme.field;
+    Label { x: 6px; height: 100%; text: root.text; color: Theme.soft; font-weight: 600; }
+}

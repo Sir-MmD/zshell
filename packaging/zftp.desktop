@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Zftp
+GenericName=File Transfer
+Comment=Copies files to and from servers over SFTP and FTP
+Exec=zshell --zftp %u
+Icon=zftp
+Terminal=false
+Categories=Network;FileTransfer;
+Keywords=sftp;ftp;ssh;files;
+MimeType=x-scheme-handler/sftp;x-scheme-handler/ftp;

@@ -1,0 +1,9 @@
+# Everything a release needs, so that it comes out the same on every computer. Used by release.sh.
+FROM docker.io/library/rust:1.100-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends python3-pip cmake nasm && rm -rf /var/lib/apt/lists/*
+RUN pip3 install --break-system-packages --no-cache-dir ziglang==0.17.1 cargo-zigbuild==0.25.1
+# Signs programs for macOS.
+RUN curl -sSfL -o /tmp/sign.tgz https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz \
+    && echo "dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002  /tmp/sign.tgz" | sha256sum -c - \
+    && tar -xzf /tmp/sign.tgz -C /usr/local/bin --strip-components=1 --no-same-owner --wildcards '*/rcodesign' && rm /tmp/sign.tgz
+RUN rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-gnu aarch64-pc-windows-gnullvm x86_64-apple-darwin aarch64-apple-darwin

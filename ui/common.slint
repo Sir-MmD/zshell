@@ -1,0 +1,581 @@
+// Pieces of the main window that both programs share.
+import { ListView, ScrollView } from "std-widgets.slint";
+import { Theme, Icons, Keys } from "theme.slint";
+import { Link, Pair, Tab, TreeRow } from "data.slint";
+import { Btn, Field, Icon, IconBtn, Label, Picture, Press, StateDot, Upright, Hint } from "parts.slint";
+
+// A row of controls that begins with a grip.
+export component Bar inherits Rectangle {
+    in property <length> tall: 29px;
+    height: root.tall;
+    vertical-stretch: 0;
+    background: Theme.hull;
+    HorizontalLayout {
+        padding-left: 3px;
+        padding-right: 4px;
+        spacing: 1px;
+        Rectangle {
+            width: 7px;
+            for i in 5: Rectangle { x: 2px; y: (parent.height - 18px) / 2 + i * 4px; width: 2px; height: 2px; background: Theme.edge; opacity: 0.7; }
+        }
+        @children
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+}
+
+// A button of the button bar. With `arrow` it has a second part that opens a menu.
+export component ToolBtn inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> active;
+    in property <bool> arrow;
+    in property <bool> colored;
+    callback clicked();
+    callback dropped();
+    width: root.arrow ? 38px : 25px;
+    height: 28px;
+    horizontal-stretch: 0;
+    Press {
+        x: 0px;
+        y: 2px;
+        width: 25px;
+        height: 24px;
+        tabbed: false;
+        enabled: root.enabled;
+        label: root.label;
+        background: root.active || self.down ? Theme.press : self.hover ? Theme.hover : transparent;
+        clicked => { root.clicked(); }
+        if !root.colored: Icon { source: root.icon; width: 17px; height: 17px; opacity: root.enabled ? 1 : 0.3; }
+        if root.colored: Picture { source: root.icon; width: 17px; height: 17px; }
+        if self.hover: Tooltip { Hint { text: root.label; } }
+    }
+    if root.arrow: Press {
+        x: 25px;
+        y: 2px;
+        width: 13px;
+        height: 24px;
+        tabbed: false;
+        enabled: root.enabled;
+        label: "\{root.label}, more";
+        background: self.hover ? Theme.hover : transparent;
+        clicked => { root.dropped(); }
+        Icon { source: Icons.dropdown; width: 11px; height: 11px; opacity: root.enabled ? 1 : 0.3; }
+    }
+}
+
+export component ToolGap inherits Rectangle {
+    width: 7px;
+    Rectangle { width: 1px; height: 18px; background: Theme.line; }
+}
+
+// The bar with saved sessions, one click each.
+export component LinksBar inherits Bar {
+    in property <[Link]> links;
+    callback add();
+    callback open(int);
+    IconBtn { icon: Icons.link-add; label: "Add the current session to the links bar"; clicked => { root.add(); } }
+    for l in root.links: Press {
+        height: 24px;
+        tabbed: false;
+        label: l.name;
+        background: self.hover ? Theme.hover : transparent;
+        clicked => { root.open(l.id); }
+        HorizontalLayout {
+            padding-left: 6px;
+            padding-right: 7px;
+            spacing: 5px;
+            VerticalLayout { alignment: center; Picture { source: l.folder ? Icons.folder-yellow : l.kind == 1 ? Icons.session-files : Icons.session; } }
+            Label { text: l.name; overflow: clip; }
+        }
+    }
+    if root.links.length == 0: Label { text: "To add a session here, open it and press the button at the left."; color: Theme.soft; font-size: Theme.small; }
+    Rectangle { horizontal-stretch: 1; }
+}
+
+// The strip on top of a docked pane.
+component PaneBtn inherits Press {
+    in property <image> icon;
+    in property <color> ink;
+    tabbed: false;
+    width: 18px;
+    height: 18px;
+    background: self.hover ? #80808040 : transparent;
+    Icon { width: 12px; height: 12px; source: root.icon; colorize: root.ink; }
+    if self.hover: Tooltip { Hint { text: root.label; } }
+}
+
+// The strip above a pane. It turns blue while the pane has the keyboard.
+export component PaneTitle inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    in property <bool> active;
+    in property <bool> pins; // It can be tucked away at the edge
+    in property <bool> pinned: true;
+    callback close();
+    callback pin();
+    private property <color> ink: root.active ? Theme.on-accent : Theme.text;
+    height: 21px;
+    vertical-stretch: 0;
+    background: root.active ? Theme.accent : Theme.field;
+    HorizontalLayout {
+        padding-left: 5px;
+        padding-right: 2px;
+        Label { text: root.title; color: root.ink; horizontal-stretch: 1; if root.hint != "": Tooltip { Hint { text: root.hint; } } }
+        if root.pins: VerticalLayout { alignment: center; PaneBtn { icon: root.pinned ? Icons.pin : Icons.unpin; label: root.pinned ? "Auto Hide" : "Keep Open"; ink: root.ink; clicked => { root.pin(); } } }
+        VerticalLayout { alignment: center; PaneBtn { icon: Icons.close; label: "Close"; ink: root.ink; clicked => { root.close(); } } }
+    }
+}
+
+// Stands at the edge of the window for the panes that are tucked away there.
+export component EdgeTabs inherits Rectangle {
+    in property <[string]> names;
+    in property <bool> right;
+    callback peek();
+    width: 21px;
+    horizontal-stretch: 0;
+    background: Theme.hull;
+    VerticalLayout {
+        alignment: start;
+        padding-top: 3px;
+        spacing: 3px;
+        for n in root.names: Press {
+            tabbed: false;
+            label: n;
+            height: name.preferred-width + 18px;
+            background: self.hover ? Theme.hover : Theme.field;
+            changed hover => { if (self.hover) { root.peek(); } }
+            clicked => { root.peek(); }
+            name := Text {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: self.preferred-width;
+                height: self.preferred-height;
+                text: n;
+                color: Theme.text;
+                font-size: Theme.body;
+                transform-rotation: 90deg;
+            }
+            Rectangle { x: root.right ? 0px : parent.width - 3px; width: 3px; background: Theme.accent; opacity: parent.hover ? 1 : 0.35; }
+        }
+    }
+}
+
+// Holds a tucked pane while it is out. It goes back when the pointer has left it for a moment.
+export component Peek inherits Rectangle {
+    in property <bool> right;
+    in property <length> wide;
+    in property <bool> busy; // The pane has the keyboard
+    callback done();
+    behind := TouchArea { clicked => { root.done(); } }
+    Timer { running: behind.has-hover && !root.busy; interval: 450ms; triggered => { root.done(); } }
+    Rectangle {
+        x: root.right ? parent.width - self.width : 0px;
+        width: root.wide + 1px;
+        background: Theme.edge;
+        TouchArea { }
+        Rectangle { x: root.right ? 1px : 0px; width: root.wide; @children }
+    }
+}
+
+// The lines and the box in front of a row of a tree.
+export component TreeLines inherits Rectangle {
+    in property <int> depth;
+    in property <int> lines;
+    in property <bool> last;
+    in property <bool> folder;
+    in property <bool> open;
+    private property <length> at: 9px + root.depth * 14px;
+    width: root.at + 9px;
+    horizontal-stretch: 0;
+    for k in root.depth: Rectangle {
+        // The line of a folder further up, going past this row.
+        visible: k > 0 && mod(floor(root.lines / pow(2, k)), 2) == 1;
+        x: 9px + k * 14px;
+        width: 1px;
+        background: Theme.line;
+    }
+    if root.depth > 0: Rectangle { x: root.at; y: 0px; width: 1px; height: root.last ? round(root.height / 2px) * 1px : root.height; background: Theme.line; }
+    Rectangle { x: root.at; y: round(root.height / 2px) * 1px; width: 9px; height: 1px; background: Theme.line; }
+    if root.folder: Rectangle {
+        x: root.at - 4px;
+        y: round(root.height / 2px) * 1px - 4px;
+        width: 9px;
+        height: 9px;
+        background: Theme.field;
+        border-width: 1px;
+        border-color: Theme.edge;
+        Rectangle { x: 2px; y: 4px; width: 5px; height: 1px; background: Theme.text; }
+        if !root.open: Rectangle { x: 4px; y: 2px; width: 1px; height: 5px; background: Theme.text; }
+    }
+}
+
+// The name in a row of a tree. Only the name is marked, not the whole row.
+export component TreeName inherits Rectangle {
+    in property <string> text;
+    in property <bool> picked;
+    in property <bool> active;
+    horizontal-stretch: 0;
+    HorizontalLayout {
+        padding-top: 1px;
+        padding-bottom: 1px;
+        Rectangle {
+            background: !root.picked ? transparent : root.active ? Theme.accent : Theme.press;
+            HorizontalLayout { padding-left: 3px; padding-right: 4px; Label { text: root.text; color: root.picked && root.active ? Theme.on-accent : Theme.text; } }
+        }
+    }
+}
+
+// All sessions as a tree, with the facts about the chosen one below.
+export component SessionPane inherits Rectangle {
+    in property <[TreeRow]> rows;
+    in property <int> picked;
+    in property <int> picked-row;
+    in property <[Pair]> props;
+    in-out property <bool> show-props: true;
+    in property <string> other: "Open with Zftp";
+    in property <bool> can-paste: true;
+    in property <bool> pinned: true;
+    out property <bool> busy: keys.has-focus || wanted.has-focus;
+    callback pick(int);
+    callback open(int);
+    callback fold(int);
+    callback filter(string);
+    callback act(string, int);
+    callback close();
+    callback pin();
+    function enter(id: int, folder: bool) { if (folder) { root.fold(id); } else { root.open(id); } }
+    background: Theme.field;
+    VerticalLayout {
+        PaneTitle { title: "Session Manager"; pins: true; pinned: root.pinned; active: root.busy; pin => { root.pin(); } close => { root.close(); } }
+        HorizontalLayout {
+            height: 24px;
+            padding-right: 5px;
+            wanted := Field { frame: false; label: "Find a session"; edited(t) => { root.filter(t); } }
+            VerticalLayout { alignment: center; Press { tabbed: false; label: "Search"; width: 18px; height: 18px; clicked => { wanted.take-focus(); } Icon { width: 14px; height: 14px; source: Icons.search; } } }
+        }
+        Rectangle { height: 1px; background: Theme.hull; }
+        keys := FocusScope {
+            vertical-stretch: 1;
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            private property <int> back: Keys.ended;
+            changed has-focus => { if (self.has-focus) { Keys.holder = "sessions"; } }
+            changed back => { if (Keys.holder == "sessions") { self.focus(); } }
+            key-pressed(e) => {
+                if (e.modifiers.alt) { return reject; }
+                if (e.modifiers.control) {
+                    if (e.text == "c") { root.act("copy", root.picked); return accept; }
+                    if (e.text == "x") { root.act("cut", root.picked); return accept; }
+                    if (e.text == "v" && root.can-paste) { root.act("paste", root.picked); return accept; }
+                    return reject;
+                }
+                if (e.text == Key.UpArrow) { root.act("go-up", root.picked); return accept; }
+                if (e.text == Key.DownArrow) { root.act("go-down", root.picked); return accept; }
+                if (e.text == Key.LeftArrow) { root.act("go-left", root.picked); return accept; }
+                if (e.text == Key.RightArrow) { root.act("go-right", root.picked); return accept; }
+                if (e.text == Key.Home) { root.act("go-first", root.picked); return accept; }
+                if (e.text == Key.End) { root.act("go-last", root.picked); return accept; }
+                if (e.text == Key.Return) { root.enter(root.picked, root.picked < 0); return accept; }
+                if (e.text == Key.Delete && root.picked != -1) { root.act("delete", root.picked); return accept; }
+                if (e.text == Key.F2 && root.picked != -1) { root.act("rename", root.picked); return accept; }
+                return reject;
+            }
+            // Shown by the rows: the row under the pointer has to be chosen first.
+            menu := ContextMenuArea {
+                enabled: false;
+                width: 100%;
+                height: 100%;
+                Menu {
+                    MenuItem { title: "Open"; enabled: root.picked != -1; activated => { root.act("open", root.picked); } }
+                    MenuItem { title: "Open in New Window"; enabled: root.picked > 0; activated => { root.act("open-window", root.picked); } }
+                    MenuItem { title: root.other; enabled: root.picked > 0; activated => { root.act("open-other", root.picked); } }
+                    MenuItem { title: "Open Folder"; activated => { root.act("folder", root.picked); } }
+                    MenuItem { title: "Copy Path"; enabled: root.picked > 0; activated => { root.act("copy-path", root.picked); } }
+                    MenuSeparator { }
+                    MenuItem { title: "Cut"; enabled: root.picked != -1; activated => { root.act("cut", root.picked); } }
+                    MenuItem { title: "Copy"; enabled: root.picked > 0; activated => { root.act("copy", root.picked); } }
+                    MenuItem { title: "Paste"; enabled: root.can-paste; activated => { root.act("paste", root.picked); } }
+                    MenuSeparator { }
+                    MenuItem { title: "Create Shortcut"; enabled: root.picked > 0; activated => { root.act("shortcut", root.picked); } }
+                    MenuItem { title: "Delete"; enabled: root.picked != -1; activated => { root.act("delete", root.picked); } }
+                    MenuItem { title: "Rename"; enabled: root.picked != -1; activated => { root.act("rename", root.picked); } }
+                    MenuItem { title: "Duplicate"; enabled: root.picked > 0; activated => { root.act("duplicate", root.picked); } }
+                    MenuSeparator { }
+                    MenuItem { title: "Expand All"; activated => { root.act("expand", -1); } }
+                    MenuItem { title: "Collapse All"; activated => { root.act("collapse", -1); } }
+                    MenuSeparator { }
+                    Menu {
+                        title: "New";
+                        MenuItem { title: "Session..."; activated => { root.act("new", root.picked); } }
+                        MenuItem { title: "Folder..."; activated => { root.act("new-folder", root.picked); } }
+                    }
+                    MenuSeparator { }
+                    MenuItem { title: "Show Properties Pane"; checkable: true; checked: root.show-props; activated => { root.show-props = !root.show-props; } }
+                    MenuItem { title: "Properties"; enabled: root.picked > 0; activated => { root.act("edit", root.picked); } }
+                }
+                TouchArea { pointer-event(e) => { if (e.kind == PointerEventKind.down) { keys.focus(); root.pick(-1); if (e.button == PointerEventButton.right) { menu.show({ x: self.absolute-position.x - menu.absolute-position.x + self.mouse-x, y: self.absolute-position.y - menu.absolute-position.y + self.mouse-y }); } } } }
+                list := ListView {
+                    private property <int> at: root.picked-row;
+                    changed at => {
+                        if (self.content-y + self.at * Theme.row < 0px) { self.content-y = -self.at * Theme.row; }
+                        if (self.content-y + (self.at + 1) * Theme.row > self.visible-height) { self.content-y = self.visible-height - (self.at + 1) * Theme.row; }
+                    }
+                    width: 100%;
+                    height: 100%;
+                    for r in root.rows: Rectangle {
+                        height: Theme.row;
+                        accessible-role: list-item;
+                        accessible-label: r.name;
+                        accessible-item-selected: r.id == root.picked;
+                        accessible-action-default => { root.pick(r.id); root.enter(r.id, r.folder); }
+                        area := TouchArea {
+                            pointer-event(e) => {
+                                if (e.kind == PointerEventKind.down) {
+                                    keys.focus();
+                                    root.pick(r.id);
+                                    if (e.button == PointerEventButton.right) { menu.show({ x: self.absolute-position.x - menu.absolute-position.x + self.mouse-x, y: self.absolute-position.y - menu.absolute-position.y + self.mouse-y }); }
+                                    else if (r.folder && self.mouse-x < 17px + r.depth * 14px) { root.fold(r.id); }
+                                }
+                            }
+                            double-clicked => { if (!r.folder || self.mouse-x >= 17px + r.depth * 14px) { root.enter(r.id, r.folder); } }
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            TreeLines { depth: r.depth; lines: r.lines; last: r.last; folder: r.folder; open: r.open; }
+                            VerticalLayout { alignment: center; Picture { source: r.folder ? Icons.folder-yellow : r.kind == 1 ? Icons.session-files : r.kind == 2 ? Icons.session-shell : Icons.session; } }
+                            TreeName { text: r.name; picked: r.id == root.picked; active: keys.has-focus; }
+                        }
+                    }
+                }
+            }
+        }
+        if root.show-props: VerticalLayout {
+            vertical-stretch: 0;
+            Rectangle { height: 1px; background: Theme.line; }
+            for p[i] in root.props: VerticalLayout {
+                HorizontalLayout {
+                    height: 18px;
+                    Rectangle { width: 84px; background: i == 0 ? Theme.hull : transparent; Label { x: 4px; width: parent.width - 6px; height: 100%; text: p.name; } }
+                    Upright { }
+                    Rectangle { clip: true; Label { x: 4px; width: parent.width - 6px; height: 100%; text: p.value; } }
+                    if i == 0: Press {
+                        tabbed: false;
+                        width: 18px;
+                        label: "Properties";
+                        enabled: root.picked > 0;
+                        background: self.hover ? Theme.hover : Theme.hull;
+                        clicked => { root.act("edit", root.picked); }
+                        Label { width: 100%; height: 100%; text: "..."; horizontal-alignment: center; color: parent.enabled ? Theme.text : Theme.dim; }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+            }
+            Rectangle { height: 24px; Rectangle { x: 84px; width: 1px; background: Theme.line; } }
+        }
+    }
+}
+
+// The tabs of one group.
+export component TabStrip inherits Rectangle {
+    in property <[Tab]> tabs;
+    in property <int> current;
+    in property <bool> focused;
+    in property <bool> numbers: true;
+    in property <bool> dots: true;
+    in property <bool> plus: true;
+    in property <bool> lists: true; // With a list of the tabs at the end
+    in property <length> widest: 180px;
+    callback pick(int); // Position
+    callback close(int); // Id
+    callback add();
+    callback menu(int, length, length); // Id and place for the menu
+    callback moved(int, int);
+    // Pressed twice, with the id.
+    callback doubled(int);
+    // Tabs can be dragged out of the strip: the id and the place in the window, and then whether it was let go there.
+    in property <bool> loose;
+    callback carried(int, length, length);
+    callback dropped(bool);
+    callback listed(length);
+    private property <color> tone: root.focused ? Theme.tab(root.tabs[root.current].color) : Theme.idle;
+    private property <length> room: self.width - (root.lists ? 70px : 44px) - (root.plus ? 24px : 0px);
+    private property <length> all: row.preferred-width;
+    private property <bool> tight: root.all > root.room;
+    // The tab that was dragged last, and where the pointer is in the row.
+    private property <int> held: -1;
+    private property <length> held-x;
+    private property <int> steps; // Counts the moves
+    private property <bool> out; // The held tab is outside of the strip
+    height: 25px;
+    vertical-stretch: 0;
+    background: Theme.hull;
+    function slide(by: length) { strip.content-x = clamp(strip.content-x + by, min(0px, root.room - root.all), 0px); }
+    function reveal(x: length, wide: length) {
+        if (strip.content-x + x < 0px) { strip.content-x = -x; }
+        if (strip.content-x + x + wide > root.room) { strip.content-x = root.room - x - wide; }
+        if (!root.tight) { strip.content-x = 0px; }
+    }
+    changed tight => { if (!root.tight) { strip.content-x = 0px; } }
+    strip := Flickable {
+        x: 0px;
+        y: 0px;
+        width: min(root.all, root.room);
+        height: 23px;
+        content-width: root.all;
+        content-height: 23px;
+        interactive: false;
+        row := HorizontalLayout {
+            alignment: start;
+            for t[i] in root.tabs: Rectangle {
+                private property <bool> here: i == root.current;
+                private property <color> ink: here ? Theme.on-accent : Theme.text;
+                // The held tab has come past the middle of this one.
+                private property <bool> passed: root.held >= 0 && root.held != t.id
+                    && (i < root.current ? root.held-x < self.x + self.width / 2 && (i == 0 || root.held-x >= self.x - self.width / 2)
+                        : root.held-x > self.x + self.width / 2 && (i == root.tabs.length - 1 || root.held-x <= self.x + self.width * 1.5));
+                private property <int> step: root.steps;
+                private property <length> end: self.x + self.width;
+                changed step => { if (self.passed) { root.moved(root.held, i); } }
+                changed here => { if (self.here) { root.reveal(self.x, self.width); } }
+                changed end => { if (self.here) { root.reveal(self.x, self.width); } }
+                min-width: 56px;
+                max-width: root.widest;
+                horizontal-stretch: 0;
+                height: 23px;
+                background: here ? root.tone : touch.has-hover || cross.hover ? Theme.hover : t.color > 0 ? Theme.tab(t.color).transparentize(70%) : Theme.hull;
+                accessible-role: tab;
+                accessible-label: t.title;
+                accessible-item-selected: here;
+                accessible-item-index: i;
+                accessible-action-default => { root.pick(i); }
+                touch := TouchArea {
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down) {
+                            // This area stays where it is when its tab moves on, so the tab is noted now.
+                            root.held = t.id;
+                            root.out = false;
+                            root.pick(i);
+                            if (e.button == PointerEventButton.right) { root.menu(t.id, self.absolute-position.x + self.mouse-x - root.absolute-position.x, self.mouse-y); }
+                        } else if (e.kind == PointerEventKind.up && e.button == PointerEventButton.middle) { root.close(t.id); }
+                        else if (e.kind != PointerEventKind.move && root.out) { root.out = false; root.dropped(e.kind == PointerEventKind.up); }
+                    }
+                    double-clicked => { root.doubled(t.id); }
+                    mouse-cursor: root.out ? MouseCursor.grabbing : MouseCursor.default;
+                    // Where the pointer is in the strip. A small slip does not take the tab out of it.
+                    private property <length> px: self.absolute-position.x - root.absolute-position.x + self.mouse-x;
+                    private property <length> slack: root.out ? 0px : 6px;
+                    moved => {
+                        if (root.loose && (self.mouse-y < -self.slack || self.mouse-y > root.height + self.slack || self.px < -self.slack || self.px > root.width + self.slack)) {
+                            root.out = true;
+                            root.carried(root.held, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        } else {
+                            if (root.out) { root.out = false; root.dropped(false); }
+                            root.held-x = parent.x + self.mouse-x;
+                            root.steps += 1;
+                        }
+                    }
+                }
+                if t.hint != "" && !touch.pressed: Tooltip { Hint { text: t.hint; } }
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 5px;
+                    spacing: 5px;
+                    if root.dots && !t.start: VerticalLayout { alignment: center; StateDot { state: t.state; bare: here; } }
+                    if root.numbers: VerticalLayout {
+                        alignment: center;
+                        Text { text: t.number; color: ink; font-size: Theme.body; font-weight: here ? 700 : 400; }
+                        Rectangle { height: 1px; background: ink; }
+                    }
+                    if t.locked: VerticalLayout { alignment: center; Icon { width: 12px; height: 12px; source: Icons.lock; colorize: ink; accessible-role: image; accessible-label: "Locked"; } }
+                    Text { text: t.title; color: ink; font-size: Theme.body; font-weight: here ? 700 : t.news ? 600 : 400; font-italic: t.news && !here; horizontal-stretch: 1; min-width: 0px; vertical-alignment: center; overflow: elide; }
+                    VerticalLayout {
+                        alignment: center;
+                        cross := Press {
+                            width: 16px;
+                            height: 16px;
+                            tabbed: false;
+                            label: "Close \{t.title}";
+                            background: self.hover ? #00000030 : transparent;
+                            clicked => { root.close(t.id); }
+                            Icon { width: 11px; height: 11px; source: Icons.close; colorize: ink; opacity: here || parent.hover || touch.has-hover ? 1 : 0.45; }
+                        }
+                    }
+                }
+                if !here: Rectangle { x: parent.width - 1px; y: 4px; width: 1px; height: 15px; background: Theme.line; }
+            }
+        }
+    }
+    if root.plus: IconBtn { x: strip.width + 2px; y: 1px; size: 21px; inner: 13px; icon: Icons.plus; label: "New Tab"; clicked => { root.add(); } }
+    HorizontalLayout {
+        x: root.width - self.width - 3px;
+        y: 1px;
+        width: self.preferred-width;
+        height: 21px;
+        IconBtn { width: 18px; height: 21px; inner: 13px; icon: Icons.left; label: "Scroll Left"; enabled: root.tight && strip.content-x < 0px; clicked => { root.slide(90px); } }
+        IconBtn { width: 18px; height: 21px; inner: 13px; icon: Icons.right; label: "Scroll Right"; enabled: root.tight && strip.content-x > root.room - root.all; clicked => { root.slide(-90px); } }
+        if root.lists: IconBtn { width: 23px; height: 21px; inner: 13px; icon: Icons.down; label: "List of tabs"; clicked => { root.listed(root.width - 24px); } }
+    }
+    Rectangle { y: 23px; height: 2px; background: root.tone; }
+}
+
+// One cell of the status bar.
+export component Cell inherits Rectangle {
+    in property <string> text;
+    in property <string> hint;
+    in property <color> ink: Theme.text;
+    in property <bool> pressable;
+    in property <image> icon;
+    in property <bool> line: true;
+    callback clicked();
+    height: 21px;
+    horizontal-stretch: 0;
+    background: area.has-hover && root.pressable ? Theme.hover : transparent;
+    area := TouchArea { enabled: root.pressable; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 4px;
+        if root.icon.width > 0: VerticalLayout { alignment: center; Icon { width: 13px; height: 13px; source: root.icon; colorize: root.ink; } }
+        Text { text: root.text; color: root.ink; font-size: Theme.small; vertical-alignment: center; }
+    }
+    if root.line: Rectangle { x: 0px; y: 3px; width: 1px; height: parent.height - 6px; background: Theme.line; }
+    if root.hint != "": Tooltip { Hint { text: root.hint; } }
+}
+
+// Drags the edge between two panes, an upright one or a level one.
+export component Sash inherits Rectangle {
+    in property <bool> upright: true;
+    callback moved(length);
+    min-width: 4px;
+    min-height: 4px;
+    max-width: root.upright ? 4px : 100000px;
+    max-height: root.upright ? 100000px : 4px;
+    background: Theme.hull;
+    TouchArea {
+        mouse-cursor: root.upright ? MouseCursor.ew-resize : MouseCursor.ns-resize;
+        moved => { root.moved(root.upright ? self.mouse-x - self.pressed-x : self.mouse-y - self.pressed-y); }
+    }
+}
+
+// Covers a window until somebody gives the password.
+export component LockPane inherits Rectangle {
+    in property <string> note;
+    callback tried(string);
+    background: Theme.hull;
+    TouchArea { }
+    init => { word.select-all(); }
+    VerticalLayout {
+        alignment: center;
+        spacing: 10px;
+        HorizontalLayout { alignment: center; Picture { width: 48px; height: 48px; source: Icons.lock; } }
+        Text { horizontal-alignment: center; text: "This window is locked"; color: Theme.text; font-size: 15px; }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 6px;
+            word := Field { width: 220px; label: "Password"; placeholder: "Password"; secret: true; accepted(t) => { root.tried(t); self.text = ""; } }
+            Btn { text: "Unlock"; main: true; clicked => { root.tried(word.text); word.text = ""; } }
+        }
+        Text { horizontal-alignment: center; text: root.note; color: Theme.note; font-size: Theme.small; }
+    }
+}

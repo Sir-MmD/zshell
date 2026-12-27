@@ -1,0 +1,490 @@
+// Draws a page of settings from data. See src/options.rs for the pages.
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { Opt, OptPage, Page, ToolRow } from "data.slint";
+import { Btn, Check, Combo, Field, Icon, Label, Note, Press, Radio, Spin, Table } from "parts.slint";
+
+// A field of shades and a strip of hues. Works while the mouse is held.
+component Picker inherits Rectangle {
+    in property <color> first;
+    callback chosen(color);
+    private property <float> hue;
+    private property <float> full;
+    private property <float> light;
+    init => {
+        root.hue = root.first.to-hsv().hue;
+        root.full = root.first.to-hsv().saturation;
+        root.light = root.first.to-hsv().value;
+    }
+    function tell() { root.chosen(hsv(root.hue, root.full, root.light)); }
+    background: Theme.dialog;
+    border-width: 1px;
+    border-color: Theme.edge;
+    shades := Rectangle {
+        x: 7px;
+        y: 7px;
+        width: parent.width - 36px;
+        height: parent.height - 14px;
+        clip: true;
+        background: @linear-gradient(90deg, #ffffff, hsv(root.hue, 1, 1));
+        Rectangle { background: @linear-gradient(180deg, transparent, #000000); }
+        Rectangle {
+            x: root.full * parent.width - 5px;
+            y: (1 - root.light) * parent.height - 5px;
+            width: 10px;
+            height: 10px;
+            border-radius: 5px;
+            border-width: 2px;
+            border-color: root.light > 0.6 && root.full < 0.5 ? #000000 : #ffffff;
+        }
+        TouchArea {
+            function aim() {
+                root.full = clamp(self.mouse-x / self.width, 0, 1);
+                root.light = 1 - clamp(self.mouse-y / self.height, 0, 1);
+                root.tell();
+            }
+            pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.aim(); } }
+            moved => { self.aim(); }
+        }
+    }
+    Rectangle {
+        x: parent.width - 23px;
+        y: 7px;
+        width: 16px;
+        height: parent.height - 14px;
+        background: @linear-gradient(180deg, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000);
+        Rectangle { x: -2px; y: root.hue / 360 * parent.height - 2px; width: parent.width + 4px; height: 4px; border-width: 1px; border-color: Theme.text; background: #ffffff; }
+        TouchArea {
+            function aim() { root.hue = clamp(self.mouse-y / self.height, 0, 0.9999) * 360; root.tell(); }
+            pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.aim(); } }
+            moved => { self.aim(); }
+        }
+    }
+}
+
+// A sample of a color. Opens the picker.
+component Swatch inherits Rectangle {
+    in property <string> label;
+    in property <color> now;
+    callback chosen(color);
+    width: 26px;
+    height: Theme.control;
+    background: root.now;
+    border-width: 1px;
+    border-color: area.has-hover ? Theme.accent : Theme.edge;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { choose.show(); }
+    area := TouchArea { clicked => { choose.show(); } }
+    choose := PopupWindow {
+        x: -150px;
+        y: root.height + 2px;
+        width: 200px;
+        height: 150px;
+        close-policy: close-on-click-outside;
+        Picker { first: root.now; chosen(c) => { root.chosen(c); } }
+    }
+}
+
+// Several lines of text.
+export component Area inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> mono;
+    in property <bool> read-only;
+    callback edited(string);
+    background: root.enabled ? Theme.field : Theme.off;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : root.enabled ? Theme.edge : Theme.line;
+    min-height: 40px;
+    scroll := Flickable {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        content-width: self.width;
+        content-height: max(self.height, input.preferred-height + 6px);
+        input := TextInput {
+            x: 5px;
+            y: 3px;
+            width: scroll.width - 10px;
+            height: scroll.content-height - 6px;
+            enabled: root.enabled;
+            read-only: root.read-only;
+            single-line: false;
+            wrap: root.mono ? TextWrap.no-wrap : TextWrap.word-wrap;
+            color: root.enabled ? Theme.text : Theme.dim;
+            font-family: root.mono ? Theme.mono-font : Theme.ui-font;
+            font-size: root.mono ? 12px : Theme.body;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: Theme.on-accent;
+            accessible-label: root.label;
+            edited => { root.edited(self.text); }
+            cursor-position-changed(p) => {
+                if (p.y + scroll.content-y < 0px) { scroll.content-y = -p.y; }
+                if (p.y + 20px + scroll.content-y > scroll.height) { scroll.content-y = scroll.height - p.y - 20px; }
+            }
+        }
+    }
+}
+
+// A list with ticks where the order counts.
+component TickList inherits Rectangle {
+    in-out property <Opt> opt;
+    in property <bool> enabled: true;
+    in-out property <int> chosen: 0;
+    callback changed-now();
+    background: root.enabled ? Theme.field : Theme.off;
+    border-width: 1px;
+    border-color: root.enabled ? Theme.edge : Theme.line;
+    clip: true;
+    VerticalLayout {
+        padding: 2px;
+        alignment: start;
+        for c[i] in root.opt.choices: Press {
+            private property <int> bit: pow(2, i);
+            private property <bool> ticked: mod(floor(root.opt.value / self.bit), 2) == 1;
+            height: 20px;
+            tabbed: false;
+            enabled: root.enabled;
+            label: c;
+            background: i == root.chosen ? Theme.select : transparent;
+            clicked => { root.chosen = i; }
+            Check {
+                x: 4px;
+                width: 20px;
+                height: 20px;
+                label: c;
+                tabbed: false;
+                enabled: root.enabled;
+                on: parent.ticked;
+                toggled => {
+                    root.chosen = i;
+                    root.opt.value += parent.ticked ? -parent.bit : parent.bit;
+                    self.on = parent.ticked;
+                    root.changed-now();
+                }
+            }
+            Label { x: 24px; width: parent.width - 28px; height: 100%; text: c; color: root.enabled ? Theme.text : Theme.dim; }
+        }
+    }
+}
+
+component OptRow inherits Rectangle {
+    in-out property <Opt> opt;
+    in property <bool> enabled: true;
+    in property <length> label-width: 104px;
+    callback changed-now();
+    private property <int> kind: opt.kind;
+    private property <bool> on-now: root.enabled && !root.opt.later;
+    private property <length> pad: root.opt.framed ? 10px : 0px;
+    private property <length> tall:
+        kind == 0 ? 22px :
+        kind == 12 ? words.preferred-height + 6px :
+        kind == 1 ? 23px :
+        kind == 5 || kind == 6 ? root.opt.choices.length * 22px + 2px :
+        kind == 7 ? 112px :
+        kind == 13 ? (root.opt.tall > 0 ? root.opt.tall * 20px : 56px) :
+        kind == 14 ? root.opt.tall * 20px + 28px :
+        kind == 10 ? 112px : 29px;
+    function touched() { root.changed-now(); Page.changed(root.opt.key); }
+    // A row that sits beside another one takes no height of its own.
+    height: root.opt.beside ? 0px : root.tall + (root.opt.last ? 9px : 0px);
+    vertical-stretch: 0;
+
+    // The frame of the group, drawn in pieces by the rows inside it
+    if root.opt.framed && !root.opt.beside: Rectangle { x: 0; width: 1px; height: 100%; background: Theme.edge; opacity: 0.55; }
+    if root.opt.framed && !root.opt.beside: Rectangle { x: parent.width - 1px; width: 1px; height: 100%; background: Theme.edge; opacity: 0.55; }
+    if root.opt.last && !root.opt.beside: Rectangle { y: parent.height - 1px; width: 100%; height: 1px; background: Theme.edge; opacity: 0.55; }
+    if root.kind == 0: Rectangle {
+        Rectangle { y: 11px; width: 100%; height: 1px; background: Theme.edge; opacity: 0.55; }
+        Rectangle { x: 0px; y: 11px; width: 1px; height: parent.height - 11px; background: Theme.edge; opacity: 0.55; }
+        Rectangle { x: parent.width - 1px; y: 11px; width: 1px; height: parent.height - 11px; background: Theme.edge; opacity: 0.55; }
+        Rectangle {
+            x: 7px;
+            y: 2px;
+            width: heading.preferred-width + 6px;
+            height: 18px;
+            background: Theme.dialog;
+            heading := Label { x: 3px; height: 100%; text: root.opt.label; overflow: clip; }
+        }
+    }
+
+    body := Rectangle {
+        x: root.opt.beside ? parent.width * (root.kind == 17 ? 0.52 : 0.58) : root.pad;
+        y: !root.opt.beside ? 0px : root.opt.last ? -38px : -29px;
+        width: root.opt.beside ? parent.width * (root.kind == 17 ? 0.48 : 0.42) - root.pad : parent.width - 2 * root.pad;
+        height: root.tall;
+        // A number goes behind its label, however long that is. Other rows keep to the column.
+        private property <length> left: root.opt.label == "" ? 0px : root.opt.beside ? (root.kind == 17 ? 104px : root.kind == 11 ? 52px : 66px) : root.kind == 11 ? max(root.label-width, measure.preferred-width + 10px) : root.label-width;
+        private property <length> right: root.opt.button == "" ? 0px : root.opt.button == "..." ? 30px : 88px;
+
+        measure := Label { visible: false; text: root.kind == 11 ? root.opt.label : ""; }
+        if root.kind == 1: Check {
+            y: 1px;
+            width: 100%;
+            text: root.opt.label;
+            enabled: root.on-now;
+            on: root.opt.on;
+            toggled => { root.opt.on = self.on; root.touched(); }
+        }
+        if root.kind == 2 || root.kind == 3 || root.kind == 4 || root.kind == 9 || root.kind == 11 || root.kind == 13 || root.kind == 16 || root.kind == 17
+            || ((root.kind == 5 || root.kind == 7) && root.opt.label != ""): Label {
+            x: 0px;
+            y: root.kind == 13 || root.kind == 5 || root.kind == 7 ? 3px : 0px;
+            width: body.left - 6px;
+            height: root.kind == 13 || root.kind == 5 || root.kind == 7 ? 20px : 26px;
+            text: root.opt.label;
+            color: root.on-now ? Theme.text : Theme.dim;
+        }
+        if root.kind == 2 || root.kind == 4: Field {
+            x: body.left;
+            y: 1px;
+            width: root.opt.short ? 92px : body.width - body.left - body.right;
+            label: root.opt.label;
+            enabled: root.on-now;
+            secret: root.kind == 4;
+            text: root.opt.text;
+            edited(t) => { root.opt.text = t; root.touched(); }
+            accepted => { Page.enter(); }
+        }
+        if root.kind == 11: HorizontalLayout {
+            x: body.left;
+            y: 1px;
+            height: 24px;
+            spacing: 7px;
+            alignment: start;
+            Spin {
+                label: root.opt.label;
+                enabled: root.on-now;
+                least: -20;
+                text: root.opt.text;
+                edited(t) => { root.opt.text = t; root.touched(); }
+            }
+            if root.opt.unit != "": Label { text: root.opt.unit; color: root.on-now ? Theme.text : Theme.dim; }
+        }
+        if root.kind == 3: Combo {
+            x: body.left;
+            y: 1px;
+            width: body.width - body.left - body.right;
+            label: root.opt.label;
+            enabled: root.on-now;
+            choices: root.opt.choices;
+            current: root.opt.value;
+            picked(i) => { root.opt.value = i; root.touched(); }
+        }
+        if root.kind == 16: Combo {
+            x: body.left;
+            y: 1px;
+            width: body.width - body.left - body.right;
+            label: root.opt.label;
+            enabled: root.on-now;
+            choices: root.opt.columns;
+            current: root.opt.tall;
+            picked(i) => { Page.press(root.opt.key, 100 + i, 0); }
+        }
+        if root.opt.button != "" && root.kind != 1: Btn {
+            x: body.width - body.right + 6px;
+            y: 1px;
+            width: body.right - 6px;
+            min-width: 20px;
+            text: root.opt.button;
+            enabled: root.on-now;
+            clicked => { Page.press(root.opt.key, 0, 0); }
+        }
+        if root.kind == 5 || root.kind == 6: VerticalLayout {
+            x: body.left;
+            width: body.width - body.left;
+            alignment: start;
+            for c[i] in root.kind == 5 ? root.opt.choices : []: Radio {
+                height: 22px;
+                text: c;
+                enabled: root.on-now;
+                on: root.opt.value == i;
+                toggled => { root.opt.value = i; root.touched(); }
+            }
+            for c[i] in root.kind == 6 ? root.opt.choices : []: Check {
+                private property <int> bit: pow(2, i);
+                private property <bool> ticked: mod(floor(root.opt.value / self.bit), 2) == 1;
+                height: 22px;
+                text: c;
+                enabled: root.on-now;
+                on: self.ticked;
+                toggled => { root.opt.value += self.ticked ? -self.bit : self.bit; self.on = self.ticked; root.touched(); }
+            }
+        }
+        if root.kind == 9: HorizontalLayout {
+            x: body.left;
+            y: 2px;
+            height: 22px;
+            spacing: 18px;
+            alignment: start;
+            for c[i] in root.opt.choices: Radio {
+                text: c;
+                enabled: root.on-now;
+                on: root.opt.value == i;
+                toggled => { root.opt.value = i; root.touched(); }
+            }
+        }
+        if root.kind == 7: HorizontalLayout {
+            x: body.left;
+            y: 2px;
+            width: body.width - body.left;
+            height: root.tall - 6px;
+            spacing: 7px;
+            ticks := TickList {
+                horizontal-stretch: 1;
+                enabled: root.on-now;
+                opt <=> root.opt;
+                changed-now => { root.touched(); }
+            }
+            VerticalLayout {
+                alignment: start;
+                spacing: 5px;
+                for a[i] in root.opt.actions: Btn {
+                    text: a;
+                    enabled: root.on-now && (i == 0 ? ticks.chosen > 0 : ticks.chosen < root.opt.choices.length - 1);
+                    clicked => {
+                        Page.press(root.opt.key, 10 + i, ticks.chosen);
+                        ticks.chosen += i == 0 ? -1 : 1;
+                    }
+                }
+            }
+        }
+        if root.kind == 13: Area {
+            x: body.left;
+            y: 2px;
+            width: body.width - body.left;
+            height: root.tall - 6px;
+            label: root.opt.label;
+            enabled: root.on-now;
+            text: root.opt.text;
+            edited(t) => { root.opt.text = t; root.touched(); }
+        }
+        if root.kind == 14: VerticalLayout {
+            y: 2px;
+            width: 100%;
+            height: root.tall - 6px;
+            spacing: 5px;
+            if root.opt.label != "": Label { height: 18px; text: root.opt.label; color: root.on-now ? Theme.text : Theme.dim; }
+            HorizontalLayout {
+                spacing: 7px;
+                lines := Table {
+                    horizontal-stretch: 1;
+                    columns: root.opt.columns;
+                    rows: root.opt.rows;
+                    widths: root.opt.columns.length == 1 ? [400px] : root.opt.columns.length == 2 ? [130px, 130px] : [68px, 100px, 108px];
+                    opened(i) => { if (root.opt.actions[1] == "Edit...") { Page.press(root.opt.key, 10 + 1, i); } }
+                }
+                VerticalLayout {
+                    alignment: start;
+                    spacing: 5px;
+                    for a[i] in root.opt.actions: Btn {
+                        text: a;
+                        enabled: root.on-now && (i == 0 || lines.current >= 0);
+                        clicked => { Page.press(root.opt.key, 10 + i, lines.current); }
+                    }
+                }
+            }
+        }
+        if root.kind == 8: HorizontalLayout {
+            y: 1px;
+            height: 24px;
+            spacing: 7px;
+            alignment: start;
+            for a[i] in root.opt.choices: Btn { text: a; enabled: root.on-now; clicked => { Page.press(root.opt.key, i, 0); } }
+        }
+        if root.kind == 10: Rectangle {
+            width: 100%;
+            height: root.tall - 6px;
+            border-width: 1px;
+            border-color: Theme.edge;
+            clip: true;
+            Image { x: 1px; y: 1px; width: self.source.width * 1phx; height: self.source.height * 1phx; source: Page.preview; }
+        }
+        if root.kind == 17: Field {
+            x: body.left;
+            y: 1px;
+            width: 74px;
+            label: root.opt.label;
+            text: root.opt.text;
+            edited(t) => { root.opt.text = t; root.touched(); }
+        }
+        if root.kind == 17: Swatch {
+            x: body.left + 78px;
+            y: 1px;
+            label: "Pick " + root.opt.label;
+            now: Page.color(root.opt.text);
+            chosen(c) => { root.opt.text = Page.hex(c); root.touched(); }
+        }
+        words := Text {
+            visible: root.kind == 12;
+            width: 100%;
+            text: root.kind == 12 ? root.opt.label : "";
+            color: Theme.soft;
+            font-size: Theme.small;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// One page. Rows report changes back into the model.
+export component OptList inherits ScrollView {
+    in-out property <[Opt]> opts;
+    in property <length> label-width: 108px;
+    horizontal-scrollbar-policy: always-off;
+    content-width: self.width - 4px;
+    VerticalLayout {
+        padding-right: 9px;
+        spacing: 0px;
+        alignment: start;
+        for o[i] in root.opts: OptRow {
+            label-width: root.label-width;
+            opt: o;
+            enabled: o.needs == 0 || (root.opts[i - o.needs].on && !root.opts[i - o.needs].later)
+                || (root.opts[i - o.needs].kind == 5 && root.opts[i - o.needs].value > 0);
+            changed-now => { root.opts[i] = self.opt; }
+        }
+    }
+}
+
+// The tree of pages at the left of the session properties.
+export component OptTree inherits Rectangle {
+    in property <[OptPage]> pages;
+    in-out property <int> current;
+    background: Theme.field;
+    border-width: 1px;
+    border-color: Theme.edge;
+    scroll := ScrollView {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        VerticalLayout {
+            padding-top: 3px;
+            alignment: start;
+            for p[i] in root.pages: Press {
+                height: 20px;
+                tabbed: false;
+                label: p.title;
+                accessible-role: list-item;
+                accessible-item-selected: i == root.current;
+                clicked => { root.current = i; }
+                Rectangle {
+                    x: 6px + p.depth * 14px;
+                    width: title.preferred-width + 8px;
+                    height: 18px;
+                    background: i == root.current ? Theme.accent : parent.hover ? Theme.hover : transparent;
+                    title := Label {
+                        x: 4px;
+                        height: 100%;
+                        text: p.title;
+                        overflow: clip;
+                        color: i == root.current ? Theme.on-accent : Theme.text;
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,316 @@
+// Shapes of the data the windows show, and the calls they make.
+
+// --- settings pages, drawn by options.slint from the lists in src/options.rs
+
+export struct ToolRow { cells: [string] }
+export struct Opt {
+    // What it looks like. The numbers have names in src/options.rs.
+    kind: int, key: string, label: string, text: string, unit: string, button: string,
+    choices: [string], value: int, on: bool,
+    // For tables: headings, buttons, and the lines as cells.
+    columns: [string], actions: [string], rows: [ToolRow], tall: int,
+    // Place on the page: in the right half of the row above, inside a frame, last in its frame.
+    // `short` leaves room for the row beside this one.
+    beside: bool, short: bool, framed: bool, last: bool,
+    // Only usable while the check box this many rows above is ticked.
+    needs: int,
+    // Not working yet. Shown dimmed.
+    later: bool,
+}
+export struct OptPage { title: string, path: string, depth: int, strong: bool, opts: [Opt] }
+
+// Calls from the settings page of a dialog. Every window has its own copy of this.
+export global Page {
+    in property <image> preview;
+    // A button beside a setting, or in a row of buttons: setting, button, chosen line.
+    callback press(string, int, int);
+    callback changed(string);
+    // Enter was pressed in a field.
+    callback enter();
+    // Between a color and its text, such as #3a6fe0.
+    pure callback color(string) -> color;
+    pure callback hex(color) -> string;
+}
+
+// --- shared
+
+export struct Pair { name: string, value: string }
+// One row of the session tree. Folders have ids below zero.
+export struct TreeRow { id: int, folder: bool, open: bool, depth: int, name: string, kind: int, state: int,
+    last: bool, // The last one in its folder
+    lines: int, // A bit for every folder above it that goes on below this row
+}
+export struct SessionRow { id: int, folder: bool, kind: int, cells: [string] }
+export struct Link { id: int, folder: bool, name: string, kind: int }
+export struct KeyRow { name: string, kind: string, size: string }
+
+// --- Zshell
+
+export struct Tab { id: int, title: string, number: int, state: int, color: int, news: bool, start: bool, locked: bool, hint: string }
+// Where a dragged tab would go, as parts of the whole.
+export struct Goal { shown: bool, x: float, y: float, w: float, h: float }
+// A tab strip with what is below it. The place is a part of the whole, from 0 to 1.
+export struct Group { id: int, x: float, y: float, w: float, h: float, tabs: [Tab], current: int, start: bool }
+// A line between two groups that can be dragged.
+export struct Split { id: int, x: float, y: float, w: float, h: float, across: bool }
+
+// state: 0 connecting, 1 connected, 2 lost, 3 ended. Sizes ending in -px are real pixels of the display.
+export struct Pane {
+    id: int, name: string, state: int, receives: bool,
+    rows: [image], cols: int, cell-w-px: int, cell-h-px: int,
+    // Lines above the visible ones, and how far the view is scrolled back into them.
+    history: int, offset: int,
+    line: int, column: int, cursor-row: int,
+    // The program in the terminal handles the mouse itself.
+    grabs: bool,
+    back: color,
+    // A picture behind the text: 0 fills the terminal, 1 fits into it, 2 stretched, 3 tiles, 4 in the middle.
+    picture: image,
+    placement: int,
+    left: float, top: float, right: float, bottom: float,
+    // A file transfer through this terminal. Its part is below 0 while the size is unknown.
+    moving: string, moving-note: string, moving-part: float,
+}
+export struct Status { address: string, protocol: string, secure: bool, term: string, size: string, place: string, sessions: string, note: string }
+export struct Tunnel { on: bool, cells: [string] }
+export struct Command { id: int, name: string }
+export struct FileIcon { name: string, kind: int }
+
+export global Data {
+    in property <[TreeRow]> tree;
+    in-out property <int> picked: -1;
+    in property <int> picked-row; // Where that one is in the tree
+    in property <bool> can-paste;
+    in property <bool> caps;
+    in property <bool> num;
+    in property <int> tab-count;
+    in property <[Pair]> props;
+    in property <[Link]> links;
+    in property <[Link]> recent;
+    in property <[Link]> known; // Every session, for the quick start
+    in property <[Group]> groups;
+    in property <[Split]> splits;
+    in property <[Pane]> panes; // The visible terminal of every group
+    in property <int> focus; // The group that has the keyboard
+    in property <bool> several; // More than one tab in this group
+    in property <Status> status;
+    in property <[Tunnel]> tunnels;
+    in property <[Command]> commands;
+    in property <[string]> command-sets;
+    in property <string> command-set;
+    in property <bool> script-runs;
+    in property <bool> script-records;
+    in property <[FileIcon]> files;
+    in property <string> files-path;
+    in property <bool> files-ready; // There is a server to ask for files
+    in-out property <string> address;
+    in property <[string]> addresses;
+    in property <[string]> composed;
+    in property <[string]> searched;
+    // A short message in the status bar.
+    in-out property <string> message;
+    in property <string> window-title: "Zshell";
+    in property <bool> connected;
+    in property <bool> logging;
+    in property <string> encoding: "UTF-8";
+    in property <[string]> encodings;
+    in property <string> font-name;
+    in property <string> font-size;
+    in property <[string]> fonts;
+
+    // Every command of menus, buttons and shortcuts, with a number where one is needed.
+    callback act(string, int);
+    callback pick(int);
+    callback open(int);
+    callback fold(int);
+    callback filter(string);
+    callback tree-act(string, int);
+    callback connect(string);
+    callback select-tab(int, int);
+    callback tab-act(string, int);
+    callback drag-tab(int, int); // A tab was dropped at this position of its strip
+    in property <Goal> goal;
+    // A tab is dragged out of its strip: its id, the place as parts of all groups, the height of a strip as such a part, and the place in the window.
+    callback carry-tab(int, float, float, float, length, length);
+    // It was let go, or put back when this is false.
+    callback drop-tab(bool);
+    callback split-moved(int, float);
+    callback send(string);
+    callback run-command(int);
+    callback command-act(string, int);
+    callback find(string, bool);
+    callback toggle-tunnel(int);
+    callback tunnel-act(string, int);
+    callback file-open(int);
+    callback set-font(string, string);
+    callback view-changed();
+    callback unlock(string);
+
+    // Terminal surface. The first number is the id of the group for sizes and focus, else of the pane.
+    callback resized(int, float, float);
+    callback files-dropped(int);
+    pure callback drop-note(int) -> string;
+    callback focused(int, bool);
+    callback key(int, string, KeyboardModifiers);
+    callback typed(int, string);
+    callback scroll-to(int, int);
+    // kind: 0 press, 1 release, 2 move. button: 0 left, 1 middle, 2 right.
+    callback mouse(int, int, int, float, float, KeyboardModifiers);
+    callback wheel(int, float, float, float, KeyboardModifiers);
+}
+
+// State that only the main window of Zshell cares about.
+export global Ui {
+    in-out property <bool> blocked; // A dialog is open
+    in property <bool> locked; // Nothing may be seen before somebody gives the password
+    in property <string> lock-note;
+    in-out property <bool> bar-standard: true;
+    in-out property <bool> bar-address: true;
+    in-out property <bool> bar-links: true;
+    in-out property <bool> bar-find: false;
+    in-out property <bool> bar-status: true;
+    in-out property <bool> bar-compose: false;
+    in-out property <bool> bar-commands: false;
+    in-out property <bool> pane-sessions: true;
+    in-out property <bool> pane-tabs: false;
+    in-out property <bool> pane-files: false;
+    in-out property <bool> pane-tunnels: false;
+    in-out property <bool> show-props: true;
+    in-out property <length> left-width: 220px;
+    in-out property <length> right-width: 240px;
+    // Panes without the pin wait at the edge until the pointer comes there.
+    in-out property <bool> left-pin: true;
+    in-out property <bool> right-pin: true;
+    in-out property <bool> left-peek: false;
+    in-out property <bool> right-peek: false;
+    in-out property <length> low-height: 170px;
+    in-out property <bool> simple: false;
+    in-out property <bool> full-screen: false;
+    // Files of another program are over the window
+    in-out property <bool> dragging: false;
+    in-out property <int> dropped: 0;
+    in-out property <string> drag-text;
+    in-out property <length> drag-x;
+    in-out property <length> drag-y;
+    in property <float> strength: 1; // Below 1, the desktop shows through
+    in-out property <bool> on-top: false;
+    in-out property <bool> scroll-bar: true;
+    in-out property <bool> tab-strip: true;
+    in-out property <bool> plus: true; // The button after the last tab
+    in-out property <bool> numbers: true;
+    in-out property <bool> titles: false; // Tabs show the title the program in the terminal sets
+    in-out property <bool> dots: true;
+    in-out property <length> tab-width: 180px;
+    in-out property <int> scope: 0; // Where the compose bar goes: 0 this tab, 1 this group, 2 every tab
+    in-out property <int> typing: 0; // Where typing goes, counted the same way
+    in-out property <int> grab: 0; // Counts up to give the keyboard back to the terminal
+    in-out property <int> to-find: 0; // Counts up to move the keyboard to a field
+    in-out property <int> to-address: 0;
+    in-out property <int> to-compose: 0;
+    in-out property <bool> right-menu: true;
+    in-out property <bool> alt-free: true; // Alt with a letter is for menus, not for the terminal
+    in-out property <string> search;
+    in-out property <bool> search-case: false;
+    in-out property <bool> search-regex: false;
+    in-out property <bool> search-around: true;
+    in-out property <bool> search-mark: true;
+    in-out property <string> draft;
+}
+
+// --- Zftp
+
+// kind: 0 folder up, 1 folder, 2 link to a folder, 3 file, 4 link to a file, 5 something else
+export struct FileRow { name: string, kind: int, picked: bool, cut: bool, cells: [string] }
+export struct Spot { name: string, path: string }
+// A tab strip with a file list below it.
+export struct Side {
+    id: int, tabs: [Tab], current: int, local: bool, state: int, path: string, note: string,
+    rows: [FileRow], sort: int, down: bool, can-back: bool, can-forward: bool, view: int,
+    history: [string], marks: [string], filter: string, filtering: bool, cursor: int, busy: bool,
+}
+// state: 0 waiting, 1 running, 2 paused, 3 done, 4 failed, 5 skipped
+export struct Job { id: int, up: bool, state: int, part: float, cells: [string], picked: bool }
+
+export global Files {
+    in property <[Side]> sides;
+    in property <int> focus;
+    in property <[Job]> jobs;
+    in property <[string]> log;
+    in property <[Link]> links;
+    in property <[Link]> recent;
+    in property <[TreeRow]> tree;
+    in-out property <int> picked: -1;
+    in property <int> picked-row;
+    in property <bool> can-paste;
+    in property <[Pair]> props;
+    in-out property <string> address;
+    in property <[string]> addresses;
+    in property <string> message: "Ready";
+    in property <string> count;
+    in property <string> total;
+    in property <int> mode; // 0 binary, 1 text, 2 automatic
+    in property <[string]> encodings;
+    in property <bool> ftp; // There is an FTP server in front
+    in property <bool> passive;
+    in property <[TreeRow]> folders; // The folder tree
+    in property <int> folder-row: -1;
+    callback folder-act(string, int);
+    in property <bool> connected;
+    in property <bool> remote; // The focused side is a server
+    in property <string> window-title: "Zftp";
+    in property <string> encoding: "UTF-8";
+    in property <bool> synced;
+    in property <int> after;
+    callback unlock(string);
+
+    callback act(string, int);
+    callback pick(int);
+    callback open(int);
+    callback fold(int);
+    callback filter(string);
+    callback tree-act(string, int);
+    callback connect(string, string, string);
+    // On one side: a command, its side and a number.
+    callback side-act(string, int, int);
+    callback go(int, string);
+    callback narrow(int, string);
+    callback sort(int, int);
+    callback choose(int, int, bool, bool); // side, row, with Ctrl, with Shift
+    callback enter(int, int);
+    callback key(int, string, KeyboardModifiers) -> bool;
+    callback drop-on(int, int, int); // from side, to side, onto row or -1
+    callback select-tab(int, int);
+    callback tab-act(string, int);
+    callback job-pick(int, bool, bool);
+    callback job-act(string, int);
+    callback view-changed();
+}
+
+export global Fui {
+    in-out property <bool> blocked;
+    in property <bool> locked;
+    in property <string> lock-note;
+    in-out property <bool> bar-standard: true;
+    in-out property <bool> bar-address: true;
+    in-out property <bool> bar-links: true;
+    in-out property <bool> bar-status: true;
+    in-out property <bool> pane-queue: true;
+    in-out property <bool> pane-tree: false;
+    in-out property <bool> pane-sessions: false;
+    in-out property <bool> show-props: true;
+    in-out property <int> low-tab: 0; // 0 transfers, 1 logs
+    in-out property <length> low-height: 170px;
+    in-out property <length> left-width: 220px;
+    in-out property <bool> left-pin: true;
+    in-out property <bool> left-peek: false;
+    in-out property <float> middle: 0.5;
+    in-out property <int> grab: 0;
+    in-out property <int> to-address: 0;
+    in-out property <int> dragging: -1; // The side files are being dragged from
+    in-out property <int> drop-from: -1;
+    in-out property <int> dropped: 0; // Counts up when files are let go
+    in-out property <string> drag-text;
+    in-out property <length> drag-x;
+    in-out property <length> drag-y;
+    in-out property <bool> on-top: false;
+}

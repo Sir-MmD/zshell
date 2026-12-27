@@ -1,0 +1,24 @@
+// What Explorer and Windows itself see of the program: icons, version, and what it is ready for.
+1 ICON "icons/zshell.ico"
+2 ICON "icons/zftp.ico"
+1 24 "zshell.manifest"
+1 VERSIONINFO
+FILEVERSION ZSHELL_VERSION
+PRODUCTVERSION ZSHELL_VERSION
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", "Zshell"
+      VALUE "ProductName", "Zshell"
+      VALUE "OriginalFilename", "zshell.exe"
+      VALUE "ProductVersion", ZSHELL_VERSION_TEXT
+      VALUE "FileVersion", ZSHELL_VERSION_TEXT
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
