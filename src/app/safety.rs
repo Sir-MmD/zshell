@@ -79,7 +79,11 @@ impl App {
 
     fn lock_with(self: &Rc<Self>, how: Lock) {
         // Dialogs could show or change something.
-        while let Some(id) = self.sheets.borrow().last().map(|s| s.id) { self.leave_sheet(id) }
+        loop {
+            // The list must be free again before the window goes.
+            let Some(id) = self.sheets.borrow().last().map(|s| s.id) else { break };
+            self.leave_sheet(id);
+        }
         *self.lock.borrow_mut() = Some(how);
         self.show_lock(true, "");
     }

@@ -669,10 +669,7 @@ pub fn preferences() -> Vec<OptPage> {
             check("safety.clear-on-exit", "Clear all histories on exit", false),
             buttons("clear", "", &["Clear Now"]),
         ]),
-        page(0, "Update", "", false, vec![
-            group("Live Update"),
-            words("Zshell does not look for updates. Your package manager does that."),
-        ]),
+        updates(),
         page(0, "Advanced", "", false, vec![
             group("Terminal"),
             check("look.24-bit-color", "Use true color", true),
@@ -690,8 +687,27 @@ pub fn preferences() -> Vec<OptPage> {
     ]
 }
 
+/// Both programs are one file, so they share this page.
+fn updates() -> OptPage {
+    page(0, "Update", "", false, vec![
+        group("Live Update"),
+        words(&format!("This is version {} of Zshell and Zftp.", crate::update::NOW)),
+        check("update.at-start", "Look for a new version at each start, and tell me about it", true),
+        buttons("check-update", "", &["Check Now"]),
+        group("How it works"),
+        words("New versions come from the releases page of Zshell on GitHub. Nothing about you or your sessions is sent there, and nothing is downloaded or changed before you say so."),
+    ])
+}
+
 /// The options of Zftp.
 pub fn files_preferences() -> Vec<OptPage> {
+    let mut pages = files_pages();
+    let last = pages.len() - 1;
+    pages.insert(last, updates());
+    pages
+}
+
+fn files_pages() -> Vec<OptPage> {
     vec![
         page(0, "General", "", false, vec![
             group("Options"),
@@ -741,7 +757,7 @@ pub fn files_preferences() -> Vec<OptPage> {
 
 /// All preferences of both programs. They share one file.
 pub fn all_preferences() -> Vec<OptPage> {
-    preferences().into_iter().chain(files_preferences()).collect()
+    preferences().into_iter().chain(files_pages()).collect()
 }
 
 #[cfg(test)]

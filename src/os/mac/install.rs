@@ -1,5 +1,6 @@
 //! The program is a single file. macOS wants a folder around it with a name, an icon and the links it answers to.
 
+use crate::os::{Renewed, files::{replace_program, runs}, program};
 use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
@@ -58,6 +59,48 @@ pub fn install() -> io::Result<String> {
     Ok(format!("Installed to {}. Look for Zshell and Zftp there, or with Spotlight.", folder().display()))
 }
 
+/// The app a program is in. A single file is in none.
+pub fn around(program: &Path) -> Option<&Path> {
+    let app = program.ancestors().nth(3)?;
+    (app.extension()? == "app" && program.starts_with(app.join("Contents/MacOS"))).then_some(app)
+}
+
+/// Whether this folder is one of our apps.
+fn is_ours(at: &Path, app: &App) -> bool { fs::read_to_string(at.join("Contents/Info.plist")).is_ok_and(|t| t.contains(&format!("<string>{}</string>", app.id))) }
+
+/// Puts a downloaded release in the place of this program.
+pub fn renew(file: &Path) -> io::Result<Renewed> {
+    let Some(mine) = around(program()) else { return replace_program(program(), file).map(|()| Renewed::Done) };
+    // On the same disk, so that each app changes at once.
+    let work = mine.with_file_name(format!(".zshell-{}", crate::store::new_uid()));
+    fs::create_dir(&work)?;
+    let done = (|| {
+        let said = std::process::Command::new("/usr/bin/ditto").args(["-x", "-k"]).arg(file).arg(&work).output()?;
+        if !said.status.success() { return Err(io::Error::other(String::from_utf8_lossy(&said.stderr).trim().to_string())) }
+        change_apps(mine, &work)
+    })();
+    let _ = fs::remove_dir_all(&work);
+    done.map(|()| Renewed::Done)
+}
+
+/// Exchanges this app, and the other one if it is beside it, for the ones in `new`.
+fn change_apps(mine: &Path, new: &Path) -> io::Result<()> {
+    for app in &APPS {
+        let (name, usual) = (format!("{}.app", app.name), mine.with_file_name(format!("{}.app", app.name)));
+        // Somebody may have given it another name.
+        let old = if is_ours(mine, app) { mine } else { &usual };
+        if !is_ours(old, app) { continue }
+        runs(&new.join(&name).join("Contents/MacOS").join(app.program))?;
+        let aside = new.join(app.program);
+        fs::rename(old, &aside)?;
+        if let Err(e) = fs::rename(new.join(&name), old) {
+            let _ = fs::rename(&aside, old);
+            return Err(e);
+        }
+    }
+    Ok(())
+}
+
 pub fn uninstall() -> io::Result<String> {
     for app in &APPS {
         let at = folder().join(format!("{}.app", app.name));
@@ -70,6 +113,22 @@ pub fn uninstall() -> io::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn newer_apps_take_the_place() {
+        let dir = std::env::temp_dir().join(format!("zshell-{}", crate::store::new_uid()));
+        let (mine, new) = (dir.join("My terminal.app"), dir.join("new"));
+        let script = |n: i32| format!("#!/bin/sh\necho zshell 9.9.{n}\n");
+        fs::create_dir_all(&new).unwrap();
+        bundle(&mine, &APPS[0], script(1).as_bytes()).unwrap();
+        for app in &APPS { bundle(&new.join(format!("{}.app", app.name)), app, script(2).as_bytes()).unwrap() }
+        let program = mine.join("Contents/MacOS/zshell");
+        assert_eq!((around(&program), around(Path::new("/usr/local/bin/zshell"))), (Some(mine.as_path()), None));
+        change_apps(&mine, &new).unwrap();
+        assert_eq!(fs::read_to_string(&program).unwrap(), script(2));
+        assert!(!dir.join("Zftp.app").exists(), "it was not there before");
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn a_bundle() {

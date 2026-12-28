@@ -232,7 +232,7 @@ impl Shell {
         }
     }
 
-    fn all(&self) -> impl Iterator<Item = &PaneState> { self.groups.iter().flat_map(|g| &g.tabs).filter_map(|t| t.pane.as_ref()) }
+    pub fn all(&self) -> impl Iterator<Item = &PaneState> { self.groups.iter().flat_map(|g| &g.tabs).filter_map(|t| t.pane.as_ref()) }
     pub fn pane(&self, id: i32) -> Option<&PaneState> { self.all().find(|p| p.id == id) }
     pub fn pane_mut(&mut self, id: i32) -> Option<&mut PaneState> {
         self.groups.iter_mut().flat_map(|g| &mut g.tabs).filter_map(|t| t.pane.as_mut()).find(|p| p.id == id)
@@ -1451,10 +1451,11 @@ impl App {
             "new" => return self.edit_session(ME, None, String::new()),
             "open" => return self.sessions_window(ME),
             "shell" => return self.open_session(sessions::local_shell()),
-            "window" => { let me = std::env::current_exe().unwrap_or_else(|_| "zshell".into()); return self.launch(ME, &me.to_string_lossy(), "") }
+            "window" => return self.another(ME, false, None),
             "exit" => { self.leave_shell(); return }
             "raise" => return self.raise(ME),
             "about" => return self.about(ME),
+            "update" => return self.check_updates(ME),
             "options" => return self.preferences(ME),
             "host-keys" => return self.host_keys(ME),
             "user-keys" => return self.user_keys(ME, None),
@@ -1747,8 +1748,7 @@ impl App {
                     st.groups[g].tabs[t].pane.as_ref().map(|p| if p.session.id > 0 { p.session.place() } else { address_of(&p.session) })
                 };
                 let Some(place) = place else { return };
-                let me = std::env::current_exe().unwrap_or_else(|_| "zshell".into());
-                self.launch(Owner::Shell, &me.to_string_lossy(), &place);
+                self.another(Owner::Shell, false, Some(place));
                 self.say(Owner::Shell, "The session opens in a new window, with a connection of its own.");
             }
             "rename" => {
@@ -2192,7 +2192,7 @@ fn picture_of(look: &Look) -> Image {
     look.picture.as_ref().and_then(|p| Image::load_from_path(p).ok()).unwrap_or_default()
 }
 
-fn still_open(connections: usize) -> String {
+pub fn still_open(connections: usize) -> String {
     if connections == 1 { "One connection is still open. It will be closed.".into() } else { format!("{connections} connections are still open. They will be closed.") }
 }
 

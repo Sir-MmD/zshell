@@ -1,5 +1,6 @@
 //! The program is a single file. This puts it, its icons and its menu entries where the desktop looks.
 
+use crate::os::{Renewed, files::replace_program, program};
 use std::fs;
 use std::io;
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -41,6 +42,16 @@ fn write(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
 pub fn install() -> io::Result<String> { install_to(&prefix(), &std::env::current_exe()?) }
 pub fn uninstall() -> io::Result<String> { uninstall_from(&prefix()) }
 
+/// Puts a downloaded release in the place of this program.
+pub fn renew(file: &Path) -> io::Result<Renewed> {
+    let program = program();
+    replace_program(program, file)?;
+    // The icons and menu entries may have changed too. The new program brings its own.
+    if fs::canonicalize(prefix().join("bin/zshell")).is_ok_and(|p| p == *program)
+        && let Err(e) = std::process::Command::new(program).arg("--install").output() { log::warn!("the menu entries stay as they were: {e}") }
+    Ok(Renewed::Done)
+}
+
 fn install_to(prefix: &Path, me: &Path) -> io::Result<String> {
     let program = prefix.join("bin/zshell");
     if fs::canonicalize(&program).ok() != fs::canonicalize(me).ok() {
@@ -73,6 +84,37 @@ fn uninstall_from(prefix: &Path) -> io::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_newer_one_takes_the_place() {
+        let dir = std::env::temp_dir().join(format!("zshell-renew-{}", crate::store::new_uid()));
+        let (old, new) = (dir.join("bin/zshell"), dir.join("new"));
+        let script = |n: i32| format!("#!/bin/sh\necho zshell 9.9.{n}\n");
+        write(&old, script(1).as_bytes(), 0o755).unwrap();
+        write(&new, script(2).as_bytes(), 0o600).unwrap();
+        replace_program(&old, &new).unwrap();
+        assert_eq!(fs::read_to_string(&old).unwrap(), script(2));
+        assert_eq!(fs::metadata(&old).unwrap().permissions().mode() & 0o777, 0o755);
+        // What does not run here changes nothing, and leaves nothing behind.
+        for bad in ["#!/bin/sh\necho something else\n", "#!/bin/sh\nexit 1\n", "\0"] {
+            fs::write(&new, bad).unwrap();
+            assert!(replace_program(&old, &new).is_err());
+            assert_eq!(fs::read_to_string(&old).unwrap(), script(2));
+        }
+        assert_eq!(fs::read_dir(dir.join("bin")).unwrap().count(), 1);
+        // A file with a version in its name gets the new name, and whoever starts the old one gets the new program.
+        let [first, second, third] = [1, 2, 3].map(|n| (dir.join(format!("bin/zshell-0.1.{n}-linux-amd64")), dir.join(format!("zshell-0.1.{n}-linux-amd64")), script(n)));
+        write(&first.0, first.2.as_bytes(), 0o755).unwrap();
+        for new in [&second, &third] {
+            write(&new.1, new.2.as_bytes(), 0o600).unwrap();
+            replace_program(&first.0, &new.1).unwrap();
+            assert!(fs::symlink_metadata(&new.0).unwrap().is_file());
+            for old in [&first, &second] { assert_eq!(fs::read_to_string(&old.0).unwrap(), new.2) }
+        }
+        assert_eq!(fs::read_link(&first.0).unwrap(), Path::new("zshell-0.1.2-linux-amd64"));
+        assert_eq!(fs::read_dir(dir.join("bin")).unwrap().count(), 4);
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn comes_and_goes() {

@@ -1,7 +1,9 @@
-//! The program is a single file. This puts it where Windows keeps the programs of a user, with entries in the start
-//! menu and in the list of installed programs.
+//! What Windows has to know about the program: entries in the start menu and in the list of installed programs, and the
+//! links it answers to. The installer (`packaging/zshell.nsi`) puts the files in their place and calls `register` for the
+//! rest. `--install` does both for a program that came without an installer.
 
 use super::{LINKS, narrow, wide};
+use crate::os::{Renewed, program};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -85,25 +87,39 @@ fn clear(program: &Path) -> io::Result<()> {
 }
 
 pub fn install() -> io::Result<String> {
-    let (me, folder) = (std::env::current_exe()?, place());
+    let (me, folder) = (program(), place());
     let program = folder.join("zshell.exe");
     fs::create_dir_all(&folder)?;
-    if fs::canonicalize(&program).ok() != fs::canonicalize(&me).ok() {
+    if fs::canonicalize(&program).ok() != fs::canonicalize(me).ok() {
         let new = folder.join("zshell.new");
-        fs::copy(&me, &new)?;
+        fs::copy(me, &new)?;
         clear(&program)?;
         fs::rename(&new, &program)?;
     }
+    enter(&program, false)?;
+    Ok(format!("Installed to {}. Look for Zshell and Zftp in the start menu.", folder.display()))
+}
+
+/// Tells Windows about the program, or takes that back. For the installer, which has moved the files already.
+pub fn register(on: bool, desktop: bool) -> io::Result<()> { if on { enter(program(), desktop) } else { leave() } }
+
+fn enter(program: &Path, icons: bool) -> io::Result<()> {
+    let folder = program.parent().unwrap_or(Path::new(""));
     let menu = known(&FOLDERID_Programs, r"AppData\Roaming\Microsoft\Windows\Start Menu\Programs");
-    link(&menu.join("Zshell.lnk"), &program, "", "SSH terminal with sessions, tabs and tunnels")?;
-    link(&menu.join("Zftp.lnk"), &program, "--zftp", "Copies files to and from servers over SFTP and FTP")?;
+    for at in [Some(menu), icons.then(desktop)].into_iter().flatten() {
+        link(&at.join("Zshell.lnk"), program, "", "SSH terminal with sessions, tabs and tunnels")?;
+        link(&at.join("Zftp.lnk"), program, "--zftp", "Copies files to and from servers over SFTP and FTP")?;
+    }
     let quoted = format!("\"{}\"", program.display());
+    let remover = folder.join("uninstall.exe");
+    let remove = if remover.is_file() { format!("\"{}\"", remover.display()) } else { format!("{quoted} --uninstall") };
     for (name, value) in [
         ("DisplayName", "Zshell"), ("DisplayVersion", env!("CARGO_PKG_VERSION")), ("DisplayIcon", &quoted), ("InstallLocation", &folder.to_string_lossy()),
-        ("Publisher", "Zshell"), ("UninstallString", &format!("{quoted} --uninstall")),
+        ("Publisher", "Zshell"), ("URLInfoAbout", env!("CARGO_PKG_REPOSITORY")), ("UninstallString", &remove),
     ] {
         write(UNINSTALL, name, value)?;
     }
+    if remover.is_file() { write(UNINSTALL, "QuietUninstallString", &format!("{remove} /S"))? }
     for name in ["NoModify", "NoRepair"] {
         let (key, name) = (wide(UNINSTALL), wide(name));
         // SAFETY: both texts end with a zero, and the value is four bytes long.
@@ -117,13 +133,43 @@ pub fn install() -> io::Result<String> {
         write(&key, "URL Protocol", "")?;
         write(&format!(r"{key}\shell\open\command"), "", &format!("{quoted} {word}\"%1\""))?;
     }
-    Ok(format!("Installed to {}. Look for Zshell and Zftp in the start menu.", folder.display()))
+    Ok(())
 }
 static ONE: u32 = 1;
 
+/// Runs the installer of a newer version. It asks nothing where this program was installed before.
+pub fn renew(file: &Path) -> io::Result<Renewed> {
+    let mut setup = std::process::Command::new(file);
+    let same = |folder: String| fs::canonicalize(Path::new(&folder).join("zshell.exe")).ok() == fs::canonicalize(program()).ok();
+    if !read(UNINSTALL, "InstallLocation").is_some_and(same) { return setup.spawn().map(|_| Renewed::Handed) }
+    let done = setup.arg("/S").status()?;
+    if done.success() { Ok(Renewed::Done) } else { Err(io::Error::other(format!("the installer stopped with {done}"))) }
+}
+
+/// Removes programs that were still running when a newer one took their place.
+pub fn sweep() {
+    let Some(all) = program().parent().and_then(|f| fs::read_dir(f).ok()) else { return };
+    for file in all.flatten() {
+        let name = file.file_name().to_string_lossy().into_owned();
+        // One that runs stays, and goes another time.
+        if name.starts_with("zshell-old-") && name.ends_with(".exe") { let _ = fs::remove_file(file.path()); }
+    }
+}
+
 pub fn uninstall() -> io::Result<String> {
+    // What an installer put there, its own program takes away.
+    if let Some(remover) = read(UNINSTALL, "InstallLocation").map(|f| Path::new(&f).join("uninstall.exe")).filter(|r| r.is_file()) {
+        return std::process::Command::new(remover).spawn().map(|_| "The uninstaller has started.".into());
+    }
+    leave()?;
+    clear(&place().join("zshell.exe"))?;
+    let _ = fs::remove_dir(place());
+    Ok("Removed. Your sessions are still there, in the folder Zshell of AppData.".into())
+}
+
+fn leave() -> io::Result<()> {
     let menu = known(&FOLDERID_Programs, r"AppData\Roaming\Microsoft\Windows\Start Menu\Programs");
-    for file in [menu.join("Zshell.lnk"), menu.join("Zftp.lnk")] {
+    for file in [&menu, &desktop()].into_iter().flat_map(|f| [f.join("Zshell.lnk"), f.join("Zftp.lnk")]) {
         match fs::remove_file(&file) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(io::Error::new(e.kind(), format!("{}: {e}", file.display()))),
             _ => {}
@@ -134,7 +180,5 @@ pub fn uninstall() -> io::Result<String> {
         if read(&format!(r"{key}\shell\open\command"), "").is_some_and(|c| c.contains("zshell.exe")) { erase(&key) }
     }
     erase(UNINSTALL);
-    clear(&place().join("zshell.exe"))?;
-    let _ = fs::remove_dir(place());
-    Ok("Removed. Your sessions are still there, in the folder Zshell of AppData.".into())
+    Ok(())
 }

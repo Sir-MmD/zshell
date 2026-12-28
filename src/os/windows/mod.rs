@@ -94,10 +94,9 @@ pub fn folder_of(_pid: u32) -> Option<PathBuf> { None }
 
 /// Puts a link on the desktop that opens a session. Returns where it is.
 pub async fn shortcut(name: String, place: String) -> Result<PathBuf, String> {
-    let program = std::env::current_exe().map_err(|e| e.to_string())?;
     let path = install::desktop().join(format!("{name}.lnk"));
     let made = path.clone();
-    let done = tokio::task::spawn_blocking(move || install::link(&made, &program, &format!("\"{place}\""), &name)).await;
+    let done = tokio::task::spawn_blocking(move || install::link(&made, super::program(), &format!("\"{place}\""), &name)).await;
     done.map_err(|e| e.to_string())?.map_err(|e| format!("Could not write {}: {e}", path.display()))?;
     Ok(path)
 }

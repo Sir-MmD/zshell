@@ -820,6 +820,8 @@ export component FilesWindow inherits Window {
         }
         Menu {
             title: "Help";
+            MenuItem { title: "Check for Updates..."; activated => { Files.act("update", 0); } }
+            MenuSeparator { }
             MenuItem { title: "About Zftp..."; icon: Icons.help; activated => { Files.act("about", 0); } }
         }
     }

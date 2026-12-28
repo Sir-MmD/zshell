@@ -777,6 +777,8 @@ export component MainWindow inherits Window {
             title: "Help";
             MenuItem { title: "Key Mapping"; icon: Icons.help; activated => { Data.act("keys", 0); } }
             MenuSeparator { }
+            MenuItem { title: "Check for Updates..."; activated => { Data.act("update", 0); } }
+            MenuSeparator { }
             MenuItem { title: "About Zshell"; activated => { Data.act("about", 0); } }
         }
     }

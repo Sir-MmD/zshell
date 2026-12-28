@@ -60,7 +60,7 @@ pub fn identity(files: bool) -> &'static str { if files { "Zshell.Zftp" } else {
 
 /// Gives each program a group of its own in the task bar, and tells what to start when somebody pins it there.
 fn group(window: usize, files: bool) -> windows::core::Result<()> {
-    let me = std::env::current_exe().unwrap_or_default();
+    let me = crate::os::program();
     let command = format!("\"{}\"{}", me.display(), if files { " --zftp" } else { "" });
     let picture = format!("{},{}", me.display(), if files { "-2" } else { "-1" });
     // SAFETY: the window is borrowed by the caller, and the values live until the calls are over.

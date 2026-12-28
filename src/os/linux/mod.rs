@@ -60,7 +60,7 @@ pub fn folder_of(pid: u32) -> Option<PathBuf> { std::fs::read_link(format!("/pro
 
 /// Puts a file on the desktop that opens a session. Returns where it is.
 pub async fn shortcut(name: String, place: String) -> Result<PathBuf, String> {
-    let program = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or("zshell".into());
+    let program = super::program().to_string_lossy();
     // A desktop file has rules of its own for special characters.
     let quoted = |t: &str| format!("\"{}\"", t.chars().flat_map(|c| if "\"\\`$".contains(c) { vec!['\\', '\\', c] } else if c == '%' { vec!['%', '%'] } else { vec![c] }).collect::<String>());
     let text = format!("[Desktop Entry]\nType=Application\nName={name}\nExec={} {}\nIcon=zshell\nTerminal=false\n", quoted(&program), quoted(&place));

@@ -36,6 +36,7 @@ mod telnet;
 mod trace;
 mod transfer;
 mod tunnel;
+mod update;
 mod vault;
 mod watch;
 mod window;
@@ -57,5 +58,14 @@ pub enum Start {
 }
 
 pub use app::run;
-pub use os::{begin, tell};
+
+/// Before anything else happens.
+pub fn begin() {
+    os::begin();
+    os::program();
+}
+
+pub use os::tell;
 pub use os::install::{install, uninstall};
+#[cfg(windows)]
+pub use os::install::register;

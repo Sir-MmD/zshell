@@ -114,6 +114,12 @@ impl App {
         fills.iter().for_each(|f| f(self));
     }
 
+    /// Whether nothing is open above the main windows, except for Sessions windows.
+    pub fn only_sessions(&self) -> bool {
+        let browsers = self.browsers.borrow();
+        self.sheets.borrow().iter().all(|s| browsers.iter().any(|b| b.sheet == s.id))
+    }
+
     /// The table below the tree.
     fn show_facts(&self) {
         let facts = |id: i32| -> Vec<Pair> {
@@ -263,8 +269,7 @@ impl App {
             ("open-other", Item::Session(_)) => self.open_id(if owner == Owner::Shell { Owner::Files } else { Owner::Shell }, id),
             ("open-window", Item::Session(id)) => {
                 let Some((place, files)) = self.store.borrow().session(id).map(|s| (s.place(), kind_of(s) == 2)) else { return };
-                let me = std::env::current_exe().unwrap_or_else(|_| "zshell".into());
-                self.launch_with(owner, &me.to_string_lossy(), if files || owner == Owner::Files { vec!["--zftp".into(), place] } else { vec![place] });
+                self.another(owner, files || owner == Owner::Files, Some(place));
             }
             ("edit", Item::Session(_)) => self.edit_session(owner, Some(id), String::new()),
             ("copy-path", item) => {

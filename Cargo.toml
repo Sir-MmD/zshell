@@ -1,6 +1,6 @@
 [package]
 name = "zshell"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "SSH terminal and file transfer for Linux, Windows and macOS"
 repository = "https://github.com/Sir-MmD/zshell"
@@ -33,6 +33,7 @@ md5 = "0.8"
 base64 = "0.22"
 tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12", "logging"] }
 rustls-native-certs = "0.8"
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier", "win-system-proxy"] }
 futures-util = { version = "0.3", default-features = false, features = ["std", "async-await"] }
 raw-window-handle = "0.6"
 cryptoki = "0.12.1"

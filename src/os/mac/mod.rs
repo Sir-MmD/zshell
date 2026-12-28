@@ -67,13 +67,22 @@ pub fn folder_of(pid: u32) -> Option<PathBuf> {
 
 /// Puts something on the desktop that opens a session. Returns where it is.
 pub async fn shortcut(name: String, place: String) -> Result<PathBuf, String> {
-    let program = std::env::current_exe().map_err(|e| e.to_string())?;
     let at = crate::store::home().join("Desktop").join(format!("{}.app", name.replace(['/', ':'], "-")));
     let quoted = |t: &str| format!("'{}'", t.replace('\'', r"'\''"));
-    let script = format!("#!/bin/sh\nexec {} {}\n", quoted(&program.to_string_lossy()), quoted(&place));
+    let script = format!("#!/bin/sh\nexec {} {}\n", quoted(&super::program().to_string_lossy()), quoted(&place));
     let id = format!("app.zshell.shortcut.{}", crate::store::new_uid());
     install::bundle(&at, &install::App { name: &name, id: &id, program: "open", icon: install::ZSHELL_ICON, links: &[] }, script.as_bytes()).map_err(|e| format!("Could not write {}: {e}", at.display()))?;
     Ok(at)
+}
+
+/// Starts this program once more. The one that ends still counts as running, so a new one has to be asked for.
+pub fn start_again(files: bool) -> std::io::Result<()> {
+    let program = super::program();
+    let mut command = match install::around(program) {
+        Some(app) => { let mut c = std::process::Command::new("/usr/bin/open"); c.arg("-n").arg(app).arg("--args"); c }
+        None => std::process::Command::new(program),
+    };
+    command.args(files.then_some("--zftp")).spawn().map(drop)
 }
 
 /// The bundle of the program has its name and icon already.

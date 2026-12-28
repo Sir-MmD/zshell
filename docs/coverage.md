@@ -1,6 +1,6 @@
 # What works
 
-185 of 186 session settings and all 56 options of the programs do something. The one that does not
+185 of 186 session settings and all 57 options of the programs do something. The one that does not
 is SSH version 1, which is shown dimmed. `src/plan.rs` has the exact list.
 
 ## Zshell
@@ -46,6 +46,8 @@ is SSH version 1, which is shown dimmed. `src/plan.rs` has the exact list.
 
 ## Both
 
+- A question at the start about newer versions, which can be switched off, and an update from inside the program: on
+  Linux and macOS it changes its own file or apps, on Windows it runs the new installer without questions
 - Links: `ssh://user@host:port`, `telnet://`, `rdp://`, and `sftp://` or `ftp://` with a folder or a file
 - Sessions window, Session Manager with folders, auto hide, import and export of sessions, links bar
 - User keys: create, look at, copy, delete. Host keys: look at, remove. Keys in the agent
@@ -94,7 +96,8 @@ distributions, and a real ARM computer.
 # Different on each system
 
 Scripts are written in Python only. The Windows program we follow also takes VBScript and JScript.
-Updates are up to you, so there is no update check.
+The update takes the files of the releases page and compares them with the SHA-256 sums that GitHub names. They are not
+signed beyond that. A program in a folder that is not yours, such as `/usr/bin`, cannot change itself and says so.
 
 | | Linux | Windows | macOS |
 |---|---|---|---|
@@ -105,6 +108,7 @@ Updates are up to you, so there is no update check.
 | Remote Desktop | FreeRDP | built in (`mstsc`) | FreeRDP |
 | Printing, file dialogs | desktop portal | built in | built in |
 | Python for scripts | `python3` | from python.org or the Store | `python3`, for example from Homebrew |
+| Installed by | `--install` | an installer | moving the apps, or `--install` |
 | A new local tab in the same folder | yes | no, it starts in your home folder | yes |
 | Parity Mark and Space | yes | yes | no, the system has neither |
 
@@ -119,7 +123,10 @@ writes characters.
   dragging a tab, a file dialog, Zftp with a server and a download, the icon of the window, `--install` and
   `--uninstall`. Not tried: the separate buttons in the task bar, printing, a real serial port, dropping files
   from Explorer, Remote Desktop, sign-in with a domain ticket.
-- **Windows, arm64**: built only. It has never run.
+  The installer was tried there too: all of its pages, without questions, over a program that was running, an update
+  from inside the program with the start after it, and the uninstaller.
+- **Windows, arm64**: built only. It has never run, and neither has its installer.
+- **Updates on macOS**: written, but never run at all.
 - **macOS**: built on Linux without Apple's SDK, never started on a real Mac. In Darling, which runs Mac
   programs on Linux, 94 of 100 tests passed (Intel half). One is always skipped, four failed over parts that
   Darling lacks, and one had a wrong expectation, which is corrected but was not run there again. With a

@@ -25,6 +25,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "--version" | "-V" => zshell::tell(&format!("zshell {}", env!("CARGO_PKG_VERSION"))),
         "--install" => zshell::tell(&zshell::install()?),
         "--uninstall" => zshell::tell(&zshell::uninstall()?),
+        // The installer calls these two, after and before it moves the files.
+        #[cfg(windows)]
+        "--register" => zshell::register(true, args.next().is_some_and(|a| a == "--desktop"))?,
+        #[cfg(windows)]
+        "--unregister" => zshell::register(false, false)?,
         "--zftp" => zshell::run(Start::Files)?,
         _ if std::path::Path::new(&name).file_stem().is_some_and(|n| n.eq_ignore_ascii_case("zftp")) => zshell::run(Start::Files)?,
         _ => zshell::run(Start::Terminal)?,

@@ -681,6 +681,88 @@ export component AboutWindow inherits Dialog {
     }
 }
 
+// A newer version: what is new in it, and getting it. Enter does nothing here, because this window opens by itself.
+export component UpdateWindow inherits Dialog {
+    in property <bool> blocked;
+    in-out property <int> mode <=> Theme.mode;
+    callback done();
+    locked: root.blocked;
+    leave => { root.done(); }
+    in property <bool> files; // Belongs to Zftp
+    in property <string> version;
+    in property <string> now;
+    in property <string> notes;
+    in property <bool> can; // There is a file for this computer
+    in property <bool> at-start; // Opened by itself
+    in-out property <int> stage; // 0 asks, 1 fetches, 2 changes the program, 3 is ready
+    in-out property <float> part; // Of the download, up to 1
+    in-out property <string> amount;
+    in-out property <string> notice;
+    private property <bool> hushed;
+    callback get();
+    callback visit();
+    callback restart();
+    callback hush(bool);
+    title: "Update";
+    preferred-width: 440px;
+    preferred-height: 340px;
+    min-width: 380px;
+    min-height: 260px;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 9px;
+        HorizontalLayout {
+            vertical-stretch: 0;
+            spacing: 12px;
+            Image { width: 40px; height: 40px; source: root.files ? @image-url("icons/app-files.svg") : @image-url("icons/app.svg"); }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text {
+                    text: root.stage == 3 ? "Version \{root.version} is installed" : "Version \{root.version} is available";
+                    font-size: 15px;
+                    font-weight: 600;
+                    color: Theme.text;
+                }
+                Note { text: root.stage == 3 ? "Zshell and Zftp use it from the next start on." : "You have version \{root.now} of Zshell and Zftp."; }
+            }
+        }
+        Area { vertical-stretch: 1; label: "What is new"; read-only: true; text: root.notes; }
+        if root.stage == 1 || root.stage == 2: VerticalLayout {
+            vertical-stretch: 0;
+            spacing: 4px;
+            Rectangle {
+                height: 12px;
+                background: Theme.field;
+                border-width: 1px;
+                border-color: Theme.edge;
+                accessible-role: progress-indicator;
+                accessible-label: "Download";
+                accessible-value-minimum: 0;
+                accessible-value-maximum: 100;
+                accessible-value: round(root.part * 100);
+                Rectangle { x: 1px; y: 1px; width: (parent.width - 2px) * clamp(root.part, 0, 1); height: parent.height - 2px; background: Theme.accent; }
+            }
+            Note { text: root.stage == 2 ? "Installing..." : root.amount; }
+        }
+        if root.notice != "": Text { vertical-stretch: 0; text: root.notice; wrap: word-wrap; color: Theme.bad; font-size: Theme.small; }
+        if root.at-start && root.stage == 0: HorizontalLayout {
+            vertical-stretch: 0;
+            spacing: 10px;
+            Check { text: "Don't show this again"; on <=> root.hushed; toggled => { root.hush(self.on); } }
+            if root.hushed: Note { horizontal-stretch: 1; text: "Tools, Options, Update turns it on again."; }
+        }
+        Foot {
+            if root.stage == 0 && root.can: Btn { text: "Update Now"; main: true; clicked => { root.get(); } }
+            if root.stage == 0: Btn { text: "Release Page"; main: !root.can; clicked => { root.visit(); } }
+            if root.stage == 0: Btn { text: "Later"; clicked => { root.done(); } }
+            if root.stage == 1: Btn { text: "Cancel"; clicked => { root.done(); } }
+            if root.stage == 3: Btn { text: "Restart Now"; main: true; clicked => { root.restart(); } }
+            if root.stage == 3: Btn { text: "Later"; clicked => { root.done(); } }
+        }
+    }
+}
+
 // --- Zftp
 
 // A file with this name is there already.

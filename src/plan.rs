@@ -86,7 +86,7 @@ pub const PREFERENCES: &[&str] = &[
     "safety.lock-by-itself", "safety.after", "safety.clear-on-exit", "clear", "advanced.zoom",
     "tabs-and-windows.ask-before-closing-a-connected-tab", "tabs-and-windows.ask-before-quitting-with-open-connections",
     "tabs-and-windows.when-a-connection-ends", "tabs-and-windows.quit-when-the-last-tab-closes",
-    "local-shell.shell", "local-shell.start-in",
+    "local-shell.shell", "local-shell.start-in", "update.at-start", "check-update",
     "advanced.web-search-address", "advanced.text-editor-for-copied-output",
     "files.remove-finished", "files.natural-order", "files.show-hidden-files", "files.ask-before-leaving",
     "files.ask-before-deleting", "files.double-click-here", "files.double-click-there",

@@ -15,6 +15,9 @@ names and longer texts are ours.
   below it "Show this dialog box at startup", Connect, Close. Double click connects.
 - Typing the Name of a new session also fills in the Host until the Host is edited.
 - Bars are flat: white fields without a frame over the whole width, and no button to connect.
+- Update window: opens over the Sessions window at the start when there is a newer version. Both versions, what is new, a
+  tick for "Don't show this again", and Update Now, Release Page, Later. A bar shows the download, and Restart Now
+  follows. It waits while another dialog is open, and Enter does nothing in it, because nobody asked for it.
 - Panes have a title strip with pin (auto hide at the edge) and close. The strip turns blue while
   the pane has the keyboard, and the tab strip of the terminal grey.
 - Session Manager pane at the left: a search field with the magnifier at its right, a tree with

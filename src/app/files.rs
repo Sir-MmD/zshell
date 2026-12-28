@@ -1171,6 +1171,7 @@ impl App {
             "theme" => self.choose_theme(ME, n),
             "options" => self.preferences(ME),
             "about" => self.about(ME),
+            "update" => self.check_updates(ME),
             "host-keys" => self.host_keys(ME),
             "user-keys" => self.user_keys(ME, None),
             "new-key" => self.new_key(ME, |a, name| a.tell(ME, 2, &format!("The key {name} is ready."), "Copy its public key to your servers, with Tools, User Key Manager.")),

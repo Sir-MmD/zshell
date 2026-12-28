@@ -14,6 +14,7 @@ mod sessions;
 mod shell;
 mod timed;
 mod tools;
+mod updates;
 
 use crate::link::{News, Outlet, State as Status};
 use crate::options::{self, Lists};
@@ -64,6 +65,10 @@ pub struct App {
     blink: Timer,
     second: Timer,
     message: [Timer; 2],
+    /// The window about a newer version was shown, so nobody hears of it twice.
+    offered: Slot<bool>,
+    /// What to start when the program has ended: Zftp, or else Zshell.
+    again: Slot<Option<bool>>,
     /// Windows that are open. The program ends with the last one.
     open: [Slot<bool>; 2],
 }
@@ -220,6 +225,12 @@ impl App {
         });
     }
 
+    /// Opens another window of these programs, which is a process of its own.
+    fn another(self: &Rc<Self>, owner: Owner, files: bool, place: Option<String>) {
+        let words = files.then(|| "--zftp".to_string()).into_iter().chain(place).chain([updates::ANOTHER.to_string()]).collect();
+        self.launch_with(owner, &os::program().to_string_lossy(), words);
+    }
+
     fn launch_with(self: &Rc<Self>, owner: Owner, program: &str, arguments: Vec<String>) {
         // The name of a program may have spaces, or bring words of its own.
         let whole = std::path::Path::new(program).is_absolute() && std::path::Path::new(program).is_file();
@@ -337,6 +348,7 @@ impl App {
                 let _ = std::fs::create_dir_all(&folder);
                 self.open_with_desktop(owner, &folder.to_string_lossy());
             }
+            "check-update" => self.check_updates(owner),
             "clear" => { self.clear_history(); self.tell(owner, 2, "The histories are empty now.", ""); }
             "keyboard-and-mouse.characters-that-end-a-word" => {
                 let usual = options::value(&options::preferences(), key);
@@ -466,9 +478,9 @@ impl App {
     /// A main window goes away, and the program with the last one.
     fn window_gone(self: &Rc<Self>, owner: Owner) {
         self.open[owner as usize].set(false);
-        while let Some(id) = self.sheets.borrow().iter().rfind(|s| s.owner == owner).map(|s| s.id) {
-            self.close_sheet(id);
-        }
+        // The topmost first. The list is not held on to, because closing a window changes it.
+        let sheets: Vec<u32> = self.sheets.borrow().iter().rev().filter(|s| s.owner == owner).map(|s| s.id).collect();
+        sheets.into_iter().for_each(|id| self.close_sheet(id));
         self.save_view();
         match owner {
             Owner::Shell => { self.hang_up_all(); let _ = self.ui.hide(); }
@@ -541,6 +553,7 @@ pub fn run(start: Start) -> Result<(), Box<dyn std::error::Error>> {
         next: Slot::new(0),
         theme: Slot::new(0),
         scheduled: Slot::new(0), frame: Timer::default(), blink: Timer::default(), second: Timer::default(), message: Default::default(),
+        offered: Slot::default(), again: Slot::default(),
         open: Default::default(),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
@@ -556,6 +569,7 @@ pub fn run(start: Start) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(target_os = "macos")]
     os::bar::start(if owner == Owner::Files { "Zftp" } else { "Zshell" }, called);
     match owner { Owner::Shell => app.start_shell(), Owner::Files => app.greet_files() }
+    app.greet_update(owner);
     app.second.start(TimerMode::Repeated, Duration::from_millis(250), || if let Some(a) = self::app() { a.tick() });
     if let Some(p) = problems.first() {
         app.tell(owner, 1, "A file could not be read, so its settings are not used.", p);
@@ -564,10 +578,12 @@ pub fn run(start: Start) -> Result<(), Box<dyn std::error::Error>> {
     app.stop_listening();
     // Connections get a moment to say goodbye.
     app.hang_up_all();
+    let again = app.again.get();
     APP.with(|a| a.borrow_mut().take());
     PARKED.with(|p| p.borrow_mut().clear());
     if let Ok(app) = Rc::try_unwrap(app) {
         app.runtime.shutdown_timeout(Duration::from_millis(500));
     }
+    if let Some(files) = again { os::start_again(files)? }
     Ok(result?)
 }

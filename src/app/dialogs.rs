@@ -36,7 +36,7 @@ macro_rules! dialogs {
 }
 dialogs! {
     SessionWindow TabsWindow SessionsWindow HostKeyWindow UserWindow SignInWindow AskWindow FormWindow ToolWindow AboutWindow
-    ConflictWindow AccessWindow InfoWindow FindWindow SyncWindow
+    ConflictWindow AccessWindow InfoWindow FindWindow SyncWindow UpdateWindow
 }
 
 /// What happens after a dialog is gone.
