@@ -575,12 +575,16 @@ impl Data {
     }
 
     pub async fn finish(&mut self) -> Done<()> {
-        if let Some(mut stream) = self.stream.take() {
-            let _ = stream.flush().await;
+        // Keep the read half open until the server confirms the transfer. Closing a socket
+        // with unread TLS records can reset it while the server is still reading our upload.
+        let mut data = self.stream.take();
+        if let Some(stream) = data.as_mut() {
+            stream.flush().await.map_err(lost)?;
             let _ = stream.shutdown().await;
         }
         let Some(mut c) = self.control.take() else { return Ok(()) };
         let reply = c.reply().await?;
+        drop(data);
         self.ftp.give(c).await;
         if reply.0 < 300 { Ok(()) } else { Err(said(&reply)) }
     }

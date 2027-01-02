@@ -13,7 +13,7 @@ use russh::keys::agent::AgentIdentity;
 use russh::keys::{HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKey, PublicKeyOrCertificate, ssh_key};
 use russh::{Channel, ChannelMsg, Disconnect, MethodKind, Pty, client::ChannelOpenHandle};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
@@ -443,7 +443,7 @@ struct Link {
 pub async fn hops(through: &[Plan], talk: &Talk, out: &Outlet, typed: &Arc<Mutex<Typed>>) -> Result<Vec<Arc<Server>>, Fault> {
     let mut hops: Vec<Arc<Server>> = Vec::new();
     for hop in through {
-        talk(&format!("Connecting to {}:{} on the way...", hop.host, hop.port));
+        net::via(talk, &hop.name, &hop.host, hop.port);
         let (server, ..) = reach(hop, hops.last(), talk, out, typed, true).await.map_err(|e| match e {
             Fault::Cancelled => e,
             e if e.may_pass() => Fault::Network(format!("{}: {}", hop.name, e.text())),
@@ -456,8 +456,13 @@ pub async fn hops(through: &[Plan], talk: &Talk, out: &Outlet, typed: &Arc<Mutex
 
 /// Reaches the server, over jump hosts if there are any, and signs in.
 pub async fn connect(plan: &Plan, talk: &Talk, out: &Outlet, typed: &Arc<Mutex<Typed>>) -> Result<Base, Fault> {
+    if let Some(to) = &plan.onward {
+        talk(&format!("Connecting to {}:{}...", to.host, to.port));
+    } else {
+        talk(&format!("Connecting to {}:{}...", plan.host, plan.port));
+    }
     let hops = Box::pin(hops(&plan.through, talk, out, typed)).await?;
-    talk(&format!("Connecting to {}:{}...", plan.host, plan.port));
+    if plan.onward.is_some() { net::via(talk, &plan.name, &plan.host, plan.port); }
     {
         // Only now, so that no jump host gets to see it.
         let mut typed = typed.lock().unwrap();
@@ -554,11 +559,13 @@ async fn reach(
     };
     let (details, reason, remotes) = (handler.details.clone(), handler.reason.clone(), handler.remotes.clone());
     let config = Arc::new(config(plan));
+    let password = net::proxy_secret(plan.proxy.as_ref(), talk, out, typed).await?;
+    let secret = password.as_deref().map(String::as_str);
     let connected = match via {
         None => {
             let way = Way { family: plan.family, tcp_keep_alive: plan.tcp_keep_alive, group_packets: plan.group_packets, proxy: plan.proxy.clone(), through: vec![] };
-            let secret = match &plan.proxy { Some(p) => net::secret(p, out, typed).await?, None => None };
-            let (stream, ends) = net::tcp(&way, secret.as_deref().map(String::as_str), &plan.host, plan.port).await?;
+            let name = (hop || plan.onward.is_some()).then_some(plan.name.as_str());
+            let (stream, ends) = net::tcp(&way, secret, &plan.host, plan.port, talk, name).await?;
             {
                 let mut d = details.lock().unwrap();
                 (d.here, d.there) = (ends.here, ends.there.map(|a| a.to_string()).unwrap_or_default());
@@ -566,11 +573,11 @@ async fn reach(
             greet(config, stream, handler, alive).await
         }
         Some(server) => {
-            let secret = match &plan.proxy { Some(p) => net::secret(p, out, typed).await?, None => None };
-            let line = net::over(server, plan.proxy.as_ref(), secret.as_deref().map(String::as_str), &plan.host, plan.port).await?;
+            let line = net::over(server, plan.proxy.as_ref(), secret, &plan.host, plan.port).await?;
             greet(config, line, handler, alive).await
         }
     };
+    drop(password);
     let told = |fault: Fault| match (&fault, reason.lock().unwrap().clone()) {
         // The server's own words say more than "connection closed".
         (Fault::Ssh(russh::Error::HUP | russh::Error::Disconnect | russh::Error::SendError | russh::Error::RecvError), Some(t)) => Fault::Network(t),
@@ -782,10 +789,10 @@ async fn sign_in(plan: &Plan, server: &mut Server, software: &str, out: &Outlet,
                     match unlock(&path, Some(&secret)).await {
                         Ok(key) => {
                             let outcome = with_key(plan, server, &user, &path, key).await?;
-                            if !secret.is_empty() {
+                            if !secret.is_empty() && matches!(outcome, Outcome::In(_) | Outcome::Next(_, true)) {
                                 typed.lock().unwrap().secrets.insert(key_memory(&path), secret.clone());
-                                if answer.keep && matches!(outcome, Outcome::In(_) | Outcome::Next(_, true)) {
-                                    remember(plan, secrets::KEY_PASSWORD, &secret, out);
+                                if answer.keep && !plan.uid.is_empty() && let Err(e) = remember_key(plan, &path, &secret).await {
+                                    out.tell(News::SaveFailed(e));
                                 }
                             }
                             note = "The server does not know this key. Its public half has to be in ~/.ssh/authorized_keys there.".into();
@@ -807,7 +814,44 @@ async fn sign_in(plan: &Plan, server: &mut Server, software: &str, out: &Outlet,
 
 fn given_memory(plan: &Plan) -> String { format!("password for {}:{}", plan.host, plan.port) }
 
-fn key_memory(path: &std::path::Path) -> String { format!("key {}", path.display()) }
+fn key_memory(path: &Path) -> String { format!("key {}", path.display()) }
+
+// The prompt also offers keys outside the session's automatic list. Keep the choice
+// and passphrase in one local credential so replacing or forgetting it affects both.
+// A NUL cannot appear in a file name. Older credentials contain just the passphrase.
+const KEY_RECORD: &str = "zshell-key-1\0";
+
+fn key_record(path: &Path, phrase: &str) -> Result<Zeroizing<String>, String> {
+    let path = path.to_str().ok_or("The key file name is not valid UTF-8.")?;
+    Ok(Zeroizing::new(format!("{KEY_RECORD}{path}\0{phrase}")))
+}
+
+fn saved_key(record: &str) -> (Option<&Path>, &str) {
+    match record.strip_prefix(KEY_RECORD).and_then(|r| r.split_once('\0')) {
+        Some((path, phrase)) => (Some(Path::new(path)), phrase),
+        None => (None, record),
+    }
+}
+
+async fn remember_key(plan: &Plan, path: &Path, phrase: &str) -> Result<(), String> {
+    if plan.only_these_keys && !plan.keys.iter().any(|p| p == path) {
+        return Err("Select this key in the session's authentication settings first.".into());
+    }
+    let record = key_record(path, phrase)?;
+    secrets::set(&plan.uid, secrets::KEY_PASSWORD, &plan.name, &record).await
+}
+
+fn key_paths(plan: &Plan, preferred: Option<&Path>) -> Vec<PathBuf> {
+    let mut keys = plan.keys.clone();
+    if let Some(path) = preferred {
+        if let Some(i) = keys.iter().position(|p| p == path) {
+            keys[..=i].rotate_right(1);
+        } else if !plan.only_these_keys && path.is_absolute() {
+            keys.insert(0, path.to_owned());
+        }
+    }
+    keys
+}
 
 /// The password for this server, typed before or saved.
 async fn saved(plan: &Plan, user: &str, typed: &Arc<Mutex<Typed>>, out: &Outlet) -> Option<Zeroizing<String>> {
@@ -927,7 +971,9 @@ async fn with_keys(
     plan: &Plan, server: &mut Server, user: &str, out: &Outlet, typed: &Arc<Mutex<Typed>>, wanted: &mut Option<PathBuf>,
 ) -> Result<Outcome, Fault> {
     let mut last = Outcome::Skipped;
-    for path in &plan.keys {
+    let record = secrets::look_up(&plan.uid, secrets::KEY_PASSWORD, out).await;
+    let (preferred, phrase) = record.as_ref().map(|s| saved_key(s)).unwrap_or_default();
+    for path in &key_paths(plan, preferred) {
         let key = match unlock(path, None).await {
             Ok(key) => key,
             Err(problem) if problem != LOCKED => {
@@ -950,10 +996,9 @@ async fn with_keys(
                     }
                 }
                 let known = typed.lock().unwrap().secrets.get(&key_memory(path)).cloned();
-                let password = match known {
-                    Some(k) => Some(k),
-                    None => secrets::look_up(&plan.uid, secrets::KEY_PASSWORD, out).await,
-                };
+                let password = known.or_else(|| {
+                    (!phrase.is_empty() && preferred.is_none_or(|p| p == path)).then(|| Zeroizing::new(phrase.to_owned()))
+                });
                 match unlock(path, password.as_ref()).await {
                     Ok(key) => key,
                     Err(_) => { wanted.get_or_insert_with(|| path.clone()); continue; }
@@ -1271,5 +1316,71 @@ async fn carry(live: Arc<Live>, server: Arc<Server>, remotes: Arc<Mutex<HashMap<
             }
             Some(_) = open.join_next(), if !open.is_empty() => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn terminal_shows_proxy_before_the_connection_succeeds() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let out = Outlet { pane: 0, send: Arc::new(|_, _| {}) };
+        let typed = Arc::new(Mutex::new(Typed::default()));
+        typed.lock().unwrap().learn("proxy office", &Zeroizing::new("test password".into()));
+        for host in ["127.0.0.1", "localhost", ""] {
+            let mut plan = Plan { family: Family::V4, host: "127.0.0.1".into(), port, ..Default::default() };
+            let mut expected = format!("Connecting to 127.0.0.1:{port}...\n");
+            if !host.is_empty() {
+                plan.host = "server.invalid".into();
+                plan.port = 22;
+                plan.proxy = Some(Proxy {
+                    name: "Office".into(), uid: "office".into(), user: "alice".into(),
+                    kind: net::Kind::Http, host: host.into(), port,
+                });
+                expected = format!("Connecting to server.invalid:22...\nConnecting via \"Office\" ({host}:{port})...\n");
+                if host == "localhost" { expected.push_str(&format!("Trying \"Office\" at 127.0.0.1:{port}...\n")); }
+            }
+            let (screen, _rx) = crate::screen::tests::screen(100, 10);
+            let refuse = async {
+                let (_stream, _) = listener.accept().await.unwrap();
+                assert_eq!(screen.text(true), expected);
+            };
+            let test = async { tokio::join!(open(&plan, None, &screen, &out, &typed), refuse) };
+            let (result, ()) = tokio::time::timeout(Duration::from_secs(5), test).await.unwrap();
+            assert!(result.is_err());
+        }
+    }
+
+    #[test]
+    fn remembered_key_is_tried_after_a_fresh_start() {
+        let dir = std::env::temp_dir();
+        let custom = dir.join("custom key ü");
+        let standard = dir.join("id_ed25519");
+        let record = key_record(&custom, "  päss\nphrase  ").unwrap();
+        let (path, phrase) = saved_key(&record);
+        assert_eq!(path, Some(custom.as_path()));
+        assert_eq!(phrase, "  päss\nphrase  ");
+        let mut plan = Plan::default();
+        assert_eq!(key_paths(&plan, path), std::slice::from_ref(&custom));
+        plan.keys.push(standard.clone());
+        assert_eq!(key_paths(&plan, path), [custom.clone(), standard.clone()]);
+        plan.keys.push(custom.clone());
+        assert_eq!(key_paths(&plan, path), [custom, standard]);
+    }
+
+    #[test]
+    fn remembered_key_respects_explicit_key_selection_and_legacy_passphrases() {
+        let dir = std::env::temp_dir();
+        let chosen = dir.join("explicit");
+        let other = dir.join("other");
+        let plan = Plan { keys: vec![chosen], only_these_keys: true, ..Default::default() };
+        assert_eq!(key_paths(&plan, Some(&other)), plan.keys);
+        let (path, phrase) = saved_key("legacy:passphrase");
+        assert_eq!(phrase, "legacy:passphrase");
+        assert_eq!(key_paths(&plan, path), plan.keys);
+        assert!(key_paths(&Plan::default(), Some(Path::new("relative"))).is_empty());
     }
 }

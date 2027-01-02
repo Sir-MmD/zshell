@@ -1,6 +1,7 @@
 //! The windows of Zshell and Zftp, and what they share.
 
 mod branches;
+mod sync;
 mod dialogs;
 mod dropped;
 mod extras;
@@ -58,6 +59,7 @@ pub struct App {
     guest: RefCell<dropped::Guest>,
     /// When the scheduled transfers were looked at.
     scheduled: Slot<i64>,
+    sync: sync::State,
     next: Slot<u32>,
     theme: Slot<i32>,
     frame: Timer,
@@ -552,6 +554,7 @@ pub fn run(start: Start) -> Result<(), Box<dyn std::error::Error>> {
         running: RefCell::default(), recording: RefCell::default(), lock: RefCell::default(), guest: RefCell::default(),
         next: Slot::new(0),
         theme: Slot::new(0),
+        sync: sync::State::default(),
         scheduled: Slot::new(0), frame: Timer::default(), blink: Timer::default(), second: Timer::default(), message: Default::default(),
         offered: Slot::default(), again: Slot::default(),
         open: Default::default(),

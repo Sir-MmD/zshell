@@ -4830,6 +4830,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e660451e55124f798a69a5af3f49ccfbefbd41910eefd25caf2393e1f3473ec1"
 dependencies = [
  "memchr",
+ "serde",
 ]
 
 [[package]]
@@ -8133,7 +8134,7 @@ dependencies = [
 
 [[package]]
 name = "zshell"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "aes-gcm",
  "alacritty_terminal",
@@ -8142,6 +8143,7 @@ dependencies = [
  "ashpd",
  "base64 0.22.1",
  "block2 0.6.2",
+ "chrono",
  "clipboard-win",
  "cosmic-text",
  "cryptoki",
@@ -8159,6 +8161,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "oo7",
  "pageant",
+ "quick-xml",
  "rand 0.10.5",
  "raw-window-handle",
  "regex",
@@ -8180,6 +8183,7 @@ dependencies = [
  "toml",
  "unicode-width",
  "ureq",
+ "url",
  "wayland-backend",
  "wayland-client",
  "wayland-protocols",

@@ -49,6 +49,8 @@ pub enum News {
     Server(std::sync::Weak<crate::ssh::Base>),
     /// Something that belongs in a message, not in the terminal.
     Notice(String),
+    /// The login worked, but the user needs to know the secret was not saved.
+    SaveFailed(String),
 }
 
 pub struct Ask {

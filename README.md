@@ -9,7 +9,7 @@ One download for Linux, Windows and macOS. Nothing to set up, no account, no tel
 
 [**Download**](#download) · [Features](#features) · [Getting started](#getting-started) · [Build it yourself](#build-it-yourself) · [What works, in detail](docs/coverage.md)
 
-![Version 0.1.1](https://img.shields.io/badge/version-0.1.1-f04434)
+![Version 0.2.0](https://img.shields.io/badge/version-0.2.0-f04434)
 ![Linux, Windows, macOS](https://img.shields.io/badge/runs%20on-Linux%20%7C%20Windows%20%7C%20macOS-3fd487)
 ![amd64 and arm64](https://img.shields.io/badge/for-amd64%20%7C%20arm64-3b95dc)
 ![Written in Rust](https://img.shields.io/badge/written%20in-Rust-b7410e?logo=rust&logoColor=white)
@@ -30,18 +30,30 @@ Both share the same sessions, keys and passwords. If you come from Xshell and Xf
 | **All sessions at the start** | **Every setting of a session** |
 | ![The Sessions window](preview/sessions.png) | ![The settings of a session](preview/properties.png) |
 
+## Encrypted sync
+
+Open **Tools → Cloud Sync** in either program. Choose a local or network folder,
+SFTP, FTPS, WebDAV, Google Drive, OneDrive, Dropbox or S3-compatible storage. Sync is off by
+default and needs no Zshell account. Your storage provider may charge for use.
+
+Both apps share the settings. Use the same destination and sync passphrase on each computer.
+Zshell can generate a passphrase and an optional offline recovery key. Saved passwords and
+SSH private keys stay on the device. For Google Drive, OneDrive and Dropbox you need your own
+registered app ID or app key.
+See the [setup, upgrade and recovery guide](docs/cloud-sync.md).
+
 ## Download
 
 | | System | Processor | File |
 |:---:|---|---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/icons/linux-dark.svg"><img src="docs/icons/linux.svg" width="28" alt="Linux"></picture> | **Linux**<br>glibc 2.28 (2018) or newer | amd64 (Intel, AMD) | [`zshell-0.1.1-linux-amd64`](https://github.com/Sir-MmD/zshell/releases/download/v0.1.1/zshell-0.1.1-linux-amd64) |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/icons/linux-dark.svg"><img src="docs/icons/linux.svg" width="28" alt="Linux"></picture> | **Linux**<br>glibc 2.28 (2018) or newer | arm64 | [`zshell-0.1.1-linux-arm64`](https://github.com/Sir-MmD/zshell/releases/download/v0.1.1/zshell-0.1.1-linux-arm64) |
-| <img src="docs/icons/windows.svg" width="28" alt="Windows"> | **Windows**<br>10 or newer | amd64 (Intel, AMD) | [`zshell-0.1.1-windows-amd64-setup.exe`](https://github.com/Sir-MmD/zshell/releases/download/v0.1.1/zshell-0.1.1-windows-amd64-setup.exe) |
-| <img src="docs/icons/windows.svg" width="28" alt="Windows"> | **Windows**<br>10 or newer | arm64 | [`zshell-0.1.1-windows-arm64-setup.exe`](https://github.com/Sir-MmD/zshell/releases/download/v0.1.1/zshell-0.1.1-windows-arm64-setup.exe) |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/icons/macos-dark.svg"><img src="docs/icons/macos.svg" width="28" alt="macOS"></picture> | **macOS**<br>11 or newer | Apple and Intel | [`zshell-0.1.1-macos-apps.zip`](https://github.com/Sir-MmD/zshell/releases/download/v0.1.1/zshell-0.1.1-macos-apps.zip) (two apps)<br>[`zshell-0.1.1-macos`](https://github.com/Sir-MmD/zshell/releases/download/v0.1.1/zshell-0.1.1-macos) (one file) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/icons/linux-dark.svg"><img src="docs/icons/linux.svg" width="28" alt="Linux"></picture> | **Linux**<br>glibc 2.28 (2018) or newer | amd64 (Intel, AMD) | [`zshell-0.2.0-linux-amd64`](https://github.com/Sir-MmD/zshell/releases/download/v0.2.0/zshell-0.2.0-linux-amd64) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/icons/linux-dark.svg"><img src="docs/icons/linux.svg" width="28" alt="Linux"></picture> | **Linux**<br>glibc 2.28 (2018) or newer | arm64 | [`zshell-0.2.0-linux-arm64`](https://github.com/Sir-MmD/zshell/releases/download/v0.2.0/zshell-0.2.0-linux-arm64) |
+| <img src="docs/icons/windows.svg" width="28" alt="Windows"> | **Windows**<br>10 or newer | amd64 (Intel, AMD) | [`zshell-0.2.0-windows-amd64-setup.exe`](https://github.com/Sir-MmD/zshell/releases/download/v0.2.0/zshell-0.2.0-windows-amd64-setup.exe) |
+| <img src="docs/icons/windows.svg" width="28" alt="Windows"> | **Windows**<br>10 or newer | arm64 | [`zshell-0.2.0-windows-arm64-setup.exe`](https://github.com/Sir-MmD/zshell/releases/download/v0.2.0/zshell-0.2.0-windows-arm64-setup.exe) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/icons/macos-dark.svg"><img src="docs/icons/macos.svg" width="28" alt="macOS"></picture> | **macOS**<br>11 or newer | Apple and Intel | [`zshell-0.2.0-macos-apps.zip`](https://github.com/Sir-MmD/zshell/releases/download/v0.2.0/zshell-0.2.0-macos-apps.zip) (two apps)<br>[`zshell-0.2.0-macos`](https://github.com/Sir-MmD/zshell/releases/download/v0.2.0/zshell-0.2.0-macos) (one file) |
 
 Zshell and Zftp are both in each file. Check a download with
-[`SHA256SUMS`](https://github.com/Sir-MmD/zshell/releases/download/v0.1.1/SHA256SUMS). Older versions and notes are on the
+[`SHA256SUMS`](https://github.com/Sir-MmD/zshell/releases/download/v0.2.0/SHA256SUMS). Older versions and notes are on the
 [releases page](https://github.com/Sir-MmD/zshell/releases).
 
 > [!NOTE]
@@ -55,15 +67,15 @@ Zshell and Zftp are both in each file. Check a download with
 user only, and the commands `zshell` and `zftp` into `~/.local/bin`. The downloaded file is not needed after that:
 
 ```sh
-chmod +x zshell-0.1.1-linux-amd64
-./zshell-0.1.1-linux-amd64 --install
+chmod +x zshell-0.2.0-linux-amd64
+./zshell-0.2.0-linux-amd64 --install
 ```
 
 **Windows.** Start the installer. Windows warns about programs without a paid signature: choose *More info*, then *Run
 anyway*. It installs for your user only, needs no administrator, and puts both programs into the start menu. They can be
 removed like any other app. If you had version 0.1.0 as a single file, you can delete that file, your sessions stay.
 
-**macOS.** Unpack `zshell-0.1.1-macos-apps.zip` and move both apps to *Applications*. They have no signature of an Apple
+**macOS.** Unpack `zshell-0.2.0-macos-apps.zip` and move both apps to *Applications*. They have no signature of an Apple
 developer, so open them once, then allow them in *System Settings, Privacy & Security, Open Anyway*.
 
 From a command line, shown for Linux. Elsewhere the file has the name you downloaded:
@@ -75,6 +87,14 @@ zshell --zftp                     # files, the same as zftp
 zshell --zftp sftp://user@host    # straight to the files of a server
 zshell --uninstall                # out of the menu again, your sessions stay
 ```
+
+**SSH keys.** In a saved session, choose *Public Key* and check *Remember Passphrase* at sign-in.
+After the server accepts the key, Zshell stores the selected key path and passphrase together on this
+device. If your desktop has no keyring, set a master password under *Tools → Master Password* first.
+
+**Numeric keypad.** With Num Lock on, the keypad types numbers by default. To let a terminal program
+switch keypad modes, open the session's *Terminal → VT Modes* settings and clear *Always stay in this
+mode* under *Numeric Keypad Mode*.
 
 **Newer versions.** From 0.1.1 on, Zshell and Zftp ask GitHub at each start whether there is a newer version, and show what
 is new in it. *Update Now* fetches it, checks that it arrived whole, and puts it in place. Nothing changes before you press
@@ -171,6 +191,7 @@ packaging/release.sh                  # or only some: packaging/release.sh linux
 - `src/window.rs`: what the window toolkit lacks
 - `src/update.rs`, `src/app/updates.rs`: newer versions
 - `src/store.rs`, `secrets.rs`, `vault.rs`: files and passwords
+- `src/cloud/`, `src/store/portable.rs`, `src/app/sync.rs`: encrypted settings sync
 - `src/options.rs`: every setting as data. `src/plan.rs`: how they become a connection
 - `ui/`: the screens. [docs/layout.md](docs/layout.md) describes how they have to look and act
 - `packaging/`: icons, menu entries, the installer for Windows and the release files. The Mac files are linked without

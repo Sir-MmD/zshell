@@ -1136,6 +1136,7 @@ impl App {
                 self.keep_user(session, &name);
             }
             News::Notice(text) => self.say(Owner::Shell, &text),
+            News::SaveFailed(text) => { drop(st); self.tell(Owner::Shell, 1, "Could not remember the passphrase.", &text); }
             News::Ask(ask) => { drop(st); self.ask(Owner::Shell, id, ask); }
         }
     }
@@ -1456,6 +1457,7 @@ impl App {
             "raise" => return self.raise(ME),
             "about" => return self.about(ME),
             "update" => return self.check_updates(ME),
+            "cloud" => return self.cloud_sync(ME),
             "options" => return self.preferences(ME),
             "host-keys" => return self.host_keys(ME),
             "user-keys" => return self.user_keys(ME, None),
@@ -1771,7 +1773,7 @@ impl App {
 
     // --- quick commands and shortcuts
 
-    fn refresh_commands(&self) {
+    pub(super) fn refresh_commands(&self) {
         let set = self.shell.borrow().focused().map(|p| command_set(&p.session)).unwrap_or_default();
         self.show_commands(&set);
     }
@@ -2019,6 +2021,7 @@ impl App {
         if self.view().get_pane_tunnels() { self.fill_tunnels(&self.shell.borrow()) }
         self.tick_files();
         self.tick_schedule();
+        self.tick_sync();
         self.tick_lock();
         self.listen_for_files();
     }

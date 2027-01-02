@@ -432,7 +432,7 @@ pub fn session(lists: &Lists) -> Vec<OptPage> {
             choice("starting-modes.arrow-keys", "", &["Normal", "Application"]),
             group("Numeric Keypad Mode"),
             choice("starting-modes.number-pad", "", &["Normal", "Application"]),
-            check("starting-modes.number-pad-stays", "Always stay in this mode", false),
+            check("starting-modes.number-pad-stays", "Always stay in this mode", true),
         ]),
         page(1, "Advanced", "Terminal > Advanced", false, vec![
             group("Options"),

@@ -29,7 +29,8 @@ names and longer texts are ours.
 - Sign-in order: host key window (heading, both fingerprints, the random art; Accept Once,
   Accept and Save, Cancel), user name window (server, server software, name, "Remember User
   Name"), then one sign-in window (server, name, software; choose Password, Public Key with a
-  key list and passphrase, or Keyboard Interactive; "Remember Password").
+  key list and passphrase, or Keyboard Interactive). Saved sessions offer "Remember Password"
+  or "Remember Passphrase" according to the sign-in method.
 
 ## Zshell
 

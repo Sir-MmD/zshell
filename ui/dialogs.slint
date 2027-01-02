@@ -455,7 +455,7 @@ export component SignInWindow inherits Dialog {
         HorizontalLayout {
             height: 24px;
             spacing: 7px;
-            Check { text: "Remember Password"; on <=> root.keep; enabled: root.can-keep && root.way != 2; horizontal-stretch: 1; }
+            Check { text: root.way == 1 ? "Remember Passphrase" : "Remember Password"; on <=> root.keep; enabled: root.can-keep && root.way != 2; horizontal-stretch: 1; }
             Btn { text: "OK"; main: true; clicked => { root.ok(); } }
             Btn { text: "Cancel"; clicked => { root.done(); } }
         }

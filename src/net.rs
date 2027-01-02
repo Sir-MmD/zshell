@@ -53,6 +53,7 @@ pub struct Road {
     way: Way,
     hops: Vec<Arc<Server>>,
     secret: Option<Zeroizing<String>>,
+    talk: Talk,
 }
 
 /// The addresses at both ends of a line, where they are known.
@@ -65,8 +66,8 @@ pub struct Ends {
 impl Road {
     pub async fn build(way: Way, talk: &Talk, out: &Outlet, typed: &Arc<Mutex<Typed>>) -> Result<Road, Fault> {
         let hops = ssh::hops(&way.through, talk, out, typed).await?;
-        let secret = match &way.proxy { Some(p) => secret(p, out, typed).await?, None => None };
-        Ok(Road { way, hops, secret })
+        let secret = proxy_secret(way.proxy.as_ref(), talk, out, typed).await?;
+        Ok(Road { way, hops, secret, talk: talk.clone() })
     }
 
     pub async fn open(&self, host: &str, port: u16) -> Result<(Wire, Ends), Fault> {
@@ -81,7 +82,9 @@ impl Road {
     /// Whether lines start on this computer.
     pub fn is_direct(&self) -> bool { self.hops.is_empty() }
 
-    pub async fn tcp(&self, host: &str, port: u16) -> Result<(TcpStream, Ends), Fault> { tcp(&self.way, self.secret.as_deref().map(String::as_str), host, port).await }
+    pub async fn tcp(&self, host: &str, port: u16) -> Result<(TcpStream, Ends), Fault> {
+        tcp(&self.way, self.secret.as_deref().map(String::as_str), host, port, &self.talk, None).await
+    }
 
     pub fn describe(&self) -> String { describe(self.way.proxy.as_ref(), &self.way.through) }
 }
@@ -108,8 +111,19 @@ pub async fn over(server: &Server, proxy: Option<&Proxy>, secret: Option<&str>, 
 static REFUSED: Mutex<Vec<String>> = Mutex::new(vec![]);
 const WRONG: &str = "The name or password of the proxy is wrong.";
 
-/// The password of a proxy: typed before, saved, or asked for.
-pub async fn secret(proxy: &Proxy, out: &Outlet, typed: &Arc<Mutex<Typed>>) -> Result<Option<Zeroizing<String>>, Fault> {
+/// Only the proxy's display name and endpoint belong in the connection log.
+pub fn via(talk: &Talk, name: &str, host: &str, port: u16) {
+    let endpoint = match host.parse::<std::net::IpAddr>() {
+        Ok(ip) => SocketAddr::new(ip, port).to_string(),
+        Err(_) => format!("{host}:{port}"),
+    };
+    talk(&format!("Connecting via {name:?} ({endpoint})..."));
+}
+
+/// Announce the proxy before it can ask for a password or fail to connect.
+pub async fn proxy_secret(proxy: Option<&Proxy>, talk: &Talk, out: &Outlet, typed: &Arc<Mutex<Typed>>) -> Result<Option<Zeroizing<String>>, Fault> {
+    let Some(proxy) = proxy else { return Ok(None) };
+    via(talk, &proxy.name, &proxy.host, proxy.port);
     if proxy.user.is_empty() || matches!(proxy.kind, Kind::Socks4 | Kind::Socks4a) { return Ok(None) }
     let memory = format!("proxy {}", proxy.uid);
     let refused = REFUSED.lock().unwrap().contains(&proxy.uid);
@@ -130,15 +144,15 @@ pub async fn secret(proxy: &Proxy, out: &Outlet, typed: &Arc<Mutex<Typed>>) -> R
 }
 
 /// Opens a line to `host`, through the proxy if there is one.
-pub async fn tcp(way: &Way, secret: Option<&str>, host: &str, port: u16) -> Result<(TcpStream, Ends), Fault> {
+pub async fn tcp(way: &Way, secret: Option<&str>, host: &str, port: u16, talk: &Talk, hop: Option<&str>) -> Result<(TcpStream, Ends), Fault> {
     let Some(proxy) = &way.proxy else {
-        let stream = dial(way, host, port).await?;
+        let stream = dial(way, host, port, talk, hop).await?;
         let ip = |a: std::io::Result<SocketAddr>| a.map(|a| a.ip().to_canonical()).ok();
         let ends = Ends { here: ip(stream.local_addr()).map(|a| a.to_string()).unwrap_or_default(), there: ip(stream.peer_addr()) };
         return Ok((stream, ends));
     };
     let at = |e: Fault| Fault::Network(format!("The proxy {} cannot be used. {}", proxy.name, e.text()));
-    let mut stream = dial(way, &proxy.host, proxy.port).await.map_err(at)?;
+    let mut stream = dial(way, &proxy.host, proxy.port, talk, Some(&proxy.name)).await.map_err(at)?;
     let here = stream.local_addr().map(|a| a.ip().to_canonical().to_string()).unwrap_or_default();
     ask(&mut stream, proxy, secret, host, port).await?;
     Ok((stream, Ends { here, there: None }))
@@ -250,14 +264,17 @@ pub fn base64(data: &[u8]) -> String {
 }
 
 /// Opens a line without any proxy.
-async fn dial(way: &Way, host: &str, port: u16) -> Result<TcpStream, Fault> {
+async fn dial(way: &Way, host: &str, port: u16, talk: &Talk, via: Option<&str>) -> Result<TcpStream, Fault> {
     let found = tokio::net::lookup_host((host, port)).await;
     let addresses: Vec<_> = found
         .map_err(|_| Fault::Network(format!("No address was found for {host}.")))?
         .filter(|a| match way.family { Family::Any => true, Family::V4 => a.is_ipv4(), Family::V6 => a.is_ipv6() })
         .collect();
     let mut problem = Fault::Network(format!("{host} has no address of the chosen family."));
+    // Use the actual attempts, including DNS fallback. A jump host resolves its own targets.
+    let resolved = via.filter(|_| host.parse::<std::net::IpAddr>().is_err());
     for address in addresses {
+        if let Some(name) = resolved { talk(&format!("Trying {name:?} at {address}...")); }
         let attempt = async {
             let socket = if address.is_ipv4() { TcpSocket::new_v4()? } else { TcpSocket::new_v6()? };
             socket.set_keepalive(way.tcp_keep_alive)?;
@@ -277,6 +294,12 @@ async fn dial(way: &Way, host: &str, port: u16) -> Result<TcpStream, Fault> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn proxy_endpoint_quotes_the_name_and_brackets_ipv6() {
+        let log: Talk = Arc::new(|line| assert_eq!(line, "Connecting via \"Office \\\"East\\\"\" ([2001:db8::1]:1080)..."));
+        via(&log, "Office \"East\"", "2001:db8::1", 1080);
+    }
 
     /// Plays a proxy: expects `asked` and answers with `answer`, step by step.
     async fn talk(proxy: Proxy, host: &str, steps: Vec<(Vec<u8>, Vec<u8>)>) -> Result<(), String> {

@@ -799,6 +799,7 @@ export component FilesWindow inherits Window {
             MenuItem { title: "Authentication Profile..."; activated => { Files.act("profiles", 0); } }
             MenuSeparator { }
             MenuItem { title: "Master Password..."; icon: Icons.lock; activated => { Files.act("master", 0); } }
+            MenuItem { title: "Cloud Sync..."; activated => { Files.act("cloud", 0); } }
             MenuSeparator { }
             MenuItem { title: "Scheduled Transfer..."; activated => { Files.act("schedule", 0); } }
             MenuSeparator { }

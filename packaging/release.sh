@@ -13,7 +13,9 @@ made=target/release-builds
 licenses=THIRD-PARTY-LICENSES.txt
 
 inside() {
-    "$box" run --rm -v "$PWD:/work" -v zshell-registry:/usr/local/cargo/registry -w /work -e CARGO_TARGET_DIR=/work/$made ${SDKROOT:+-v "$SDKROOT:/sdk:ro"} "$@"
+    "$box" run --rm -v "$PWD:/work" -v zshell-registry:/usr/local/cargo/registry -w /work -e CARGO_TARGET_DIR=/work/$made \
+        -e ZSHELL_GOOGLE_CLIENT_ID -e ZSHELL_GOOGLE_CLIENT_SECRET -e ZSHELL_MICROSOFT_CLIENT_ID -e ZSHELL_DROPBOX_APP_KEY \
+        ${SDKROOT:+-v "$SDKROOT:/sdk:ro"} "$@"
 }
 
 # place FROM TO: changes a file at once, even while the old one is running.

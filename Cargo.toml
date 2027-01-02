@@ -1,6 +1,6 @@
 [package]
 name = "zshell"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 description = "SSH terminal and file transfer for Linux, Windows and macOS"
 repository = "https://github.com/Sir-MmD/zshell"
@@ -28,6 +28,9 @@ zeroize = "1"
 aes-gcm = "0.11"
 argon2 = "0.6"
 serde_json = "1"
+url = "2.5"
+quick-xml = { version = "0.41", features = ["serialize"] }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 russh-sftp = { version = "4", features = ["raw-string"] }
 md5 = "0.8"
 base64 = "0.22"

@@ -168,13 +168,13 @@ fn route(store: &Store, name: &str, ssh_config: &Config, depth: usize) -> Result
         match kind {
             Kind::Jump => {
                 let mut hop = if p.session.is_empty() {
-                    let mut s = quick(Some(p.user.as_str()).filter(|u| !u.is_empty()), &p.host, Some(p.port));
-                    s.name = p.name.clone();
+                    let s = quick(Some(p.user.as_str()).filter(|u| !u.is_empty()), &p.host, Some(p.port));
                     ssh::Plan { uid: p.uid.clone(), ..ssh_plan(store, &s, ssh_config, depth + 1)? }
                 } else {
                     let s = store.by_uid(&p.session).ok_or_else(|| format!("The session of the jump host {} is gone.", p.name))?;
                     ssh_plan(store, s, ssh_config, depth + 1)?
                 };
+                hop.name = p.name.clone();
                 through.append(&mut hop.through);
                 through.push(hop);
                 next = &p.next;
@@ -204,7 +204,7 @@ fn passthrough(store: &Store, session: &Session, p: &ProxyEntry) -> Result<ssh::
     near.values.set("connection.host", p.host.as_str());
     near.values.set("connection.port", p.port.to_string());
     near.values.set("sign-in.user-name", p.user.as_str());
-    Ok(ssh::Plan { uid: p.uid.clone(), onward: Some(onward), ..ssh_plan(store, &near, &config::load(), 0)? })
+    Ok(ssh::Plan { name: p.name.clone(), uid: p.uid.clone(), onward: Some(onward), ..ssh_plan(store, &near, &config::load(), 0)? })
 }
 
 fn family(v: &store::Reader) -> Family { match v.text("connection.address-family").as_str() { "IPv4" => Family::V4, "IPv6" => Family::V6, _ => Family::Any } }
@@ -631,14 +631,14 @@ fn starting_modes(v: &store::Reader) -> String {
     let on = |key: &str| v.on(&format!("starting-modes.{key}"));
     let second = |key: &str| v.text(&format!("starting-modes.{key}")) == "Application";
     let mut codes = String::new();
-    // Only what differs from the usual, so the start is silent for almost everyone.
+    // Set the keypad in both directions so editing a running session can restore numeric input.
     for (wanted, code) in [
         (!on("wrap-long-lines"), "\x1b[?7l"), (on("origin-mode"), "\x1b[?6h"), (on("swap-text-and-background-colors"), "\x1b[?5h"),
         (on("enter-sends-cr-and-lf"), "\x1b[20h"), (on("insert-instead-of-overwrite"), "\x1b[4h"), (second("arrow-keys"), "\x1b[?1h"),
-        (second("number-pad"), "\x1b="),
     ] {
         if wanted { codes.push_str(code) }
     }
+    codes.push_str(if second("number-pad") { "\x1b=" } else { "\x1b>" });
     codes
 }
 
@@ -670,6 +670,19 @@ mod tests {
     }
 
     #[test]
+    fn keypad_defaults_to_fixed_numbers_but_accepts_application_mode() {
+        let temp = Temp::new("keypad");
+        let store = temp.store();
+        let mut values = Values::default();
+        let normal = look(&store, &values).options;
+        assert!(normal.rules.keypad_stays && normal.start.ends_with("\x1b>"));
+        values.set("starting-modes.number-pad", "Application");
+        values.set("starting-modes.number-pad-stays", false);
+        let app = look(&store, &values).options;
+        assert!(!app.rules.keypad_stays && app.start.ends_with("\x1b="));
+    }
+
+    #[test]
     fn every_setting_is_read_without_trouble() {
         let temp = Temp::new("plan");
         let mut store = temp.store();
@@ -697,6 +710,7 @@ mod tests {
         store.extras.proxy.push(store::ProxyEntry { name: "gate".into(), kind: "SSH Passthrough".into(), host: "gate.invalid".into(), port: 2200, user: "guard".into(), uid: "g".into(), ..Default::default() });
         s.values.set(PROXY, "gate");
         let Ok(Launch::Ssh(plan)) = launch(&store, &s) else { panic!() };
+        assert_eq!(plan.name, "gate");
         assert_eq!((plan.host.as_str(), plan.port, plan.user.as_str(), plan.uid.as_str()), ("gate.invalid", 2200, "guard", "g"));
         assert_eq!(plan.onward, Some(ssh::Onward { host: "host.invalid".into(), port: 2222, user: "me".into(), protocol: "TELNET".into(), uid: String::new() }), "nothing is filed under a session that is not saved");
         assert!(server(&store, &s).is_err(), "files cannot pass");

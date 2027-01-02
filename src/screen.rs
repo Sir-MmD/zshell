@@ -645,7 +645,9 @@ impl Screen {
         self.term.lock().set_options(options.config());
         let before = std::mem::replace(&mut *self.options.lock().unwrap(), options.clone());
         if before.encoding != options.encoding { *self.decoder.lock().unwrap() = decoder(options.encoding) }
-        if before.start != options.start { self.begin(&options.start) }
+        if before.start != options.start || before.rules.keypad_stays != options.rules.keypad_stays {
+            self.begin(&options.start)
+        }
         self.changed();
     }
 
@@ -1552,6 +1554,38 @@ pub mod tests {
         s.take_notes();
         s.feed(b"\x1b]52;c;aGk=\x07");
         assert!(matches!(&s.take_notes()[..], [Note::Copy(t)] if t == "hi"));
+    }
+
+    #[test]
+    fn keypad_mode_follows_the_session() {
+        let (s, mut rx) = screen(40, 5);
+        let pad = Mods { pad: true, ..Default::default() };
+        for enable in [b"\x1b=".as_slice(), b"\x1b[?66h"] {
+            s.feed(enable);
+            for key in ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", ",", "+", "-", "*", "/", "\n", "\u{F700}"] {
+                assert!(s.key(key, pad));
+            }
+            assert_eq!(sent(&mut rx), "0123456789.,+-*/\r\x1b[A");
+        }
+
+        let mut opts = Options { start: "\x1b=".into(), ..Default::default() };
+        s.configure(opts.clone(), DARK);
+        s.feed(b"\x1b>\x1b[?66l\x1bc");
+        s.key("5", pad);
+        s.key("\n", pad);
+        s.key("5", Mods::default());
+        assert_eq!(sent(&mut rx), "\x1bOu\x1bOM5");
+
+        opts.start = "\x1b>".into();
+        opts.rules.keypad_stays = false;
+        s.configure(opts.clone(), DARK);
+        s.key("5", pad);
+        s.feed(b"\x1b=");
+        s.key("5", pad);
+        opts.rules.keypad_stays = true;
+        s.configure(opts, DARK);
+        s.key("5", pad);
+        assert_eq!(sent(&mut rx), "5\x1bOu5");
     }
 
     #[test]

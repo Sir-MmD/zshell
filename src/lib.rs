@@ -3,6 +3,7 @@
 mod app;
 mod card;
 mod clock;
+mod cloud;
 mod config;
 #[cfg_attr(windows, allow(dead_code))]
 mod desktop;

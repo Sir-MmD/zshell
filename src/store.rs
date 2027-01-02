@@ -1,6 +1,8 @@
 //! Sessions, preferences and saved commands on disk.
 //! A file holds only what differs from the defaults. Passwords never go into these files.
 
+pub mod portable;
+
 use crate::os;
 use crate::options::{self, Def, Lists};
 use crate::scheme::Named;
@@ -738,6 +740,7 @@ impl Store {
     }
 
     pub fn config_dir(&self) -> &Path { &self.config }
+    pub fn state_dir(&self) -> &Path { &self.state }
     /// The file of a session.
     pub fn file_of(&self, s: &Session) -> PathBuf { self.sessions_dir().join(&s.folder).join(format!("{}.toml", s.name)) }
 

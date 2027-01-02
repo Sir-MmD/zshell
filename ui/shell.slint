@@ -672,6 +672,7 @@ export component MainWindow inherits Window {
             MenuItem { title: "Authentication Profile..."; activated => { Data.act("profiles", 0); } }
             MenuSeparator { }
             MenuItem { title: "Master Password..."; activated => { Data.act("master", 0); } }
+            MenuItem { title: "Cloud Sync..."; activated => { Data.act("cloud", 0); } }
             MenuSeparator { }
             MenuItem { title: "Color Schemes..."; icon: Icons.view; enabled: Data.several; activated => { Data.act("schemes", 0); } }
             MenuItem { title: "Key Mapping..."; icon: Icons.keyboard; activated => { Data.act("keys", 0); } }

@@ -542,6 +542,7 @@ impl App {
             News::Ask(ask) => if self.desk.borrow().tab(id).is_some() { self.ask(Owner::Files, id, ask) },
             News::Details(d) => if let Some(t) = self.desk.borrow_mut().tab_mut(id) { t.details = d },
             News::Notice(text) => { self.log_line(id, &text); self.say(Owner::Files, &text) }
+            News::SaveFailed(text) => self.tell(Owner::Files, 1, "Could not remember the passphrase.", &text),
             News::User(name) => {
                 let session = self.desk.borrow().tab(id).and_then(|t| t.session.as_ref().map(|s| s.id));
                 if let Some(s) = session { self.keep_user(s, &name) }
@@ -1169,6 +1170,7 @@ impl App {
                 self.grow(tab);
             }
             "theme" => self.choose_theme(ME, n),
+            "cloud" => self.cloud_sync(ME),
             "options" => self.preferences(ME),
             "about" => self.about(ME),
             "update" => self.check_updates(ME),

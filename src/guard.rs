@@ -43,7 +43,7 @@ impl Default for Rules {
     fn default() -> Self {
         Rules {
             alternate: true, mouse: true, bracketed: true, keep_cleared: true, erase_with_color: true, backspace_erases: false, blink: true,
-            wide: false, line_end: LineEnd::Down, keypad_stays: false,
+            wide: false, line_end: LineEnd::Down, keypad_stays: true,
         }
     }
 }
@@ -166,7 +166,8 @@ impl Handler for Guard<'_> {
     }
 
     fn reset_state(&mut self) {
-        *self.state = State::default();
+        let keypad = self.rules.keypad_stays && self.state.keypad;
+        *self.state = State { keypad, ..Default::default() };
         self.term.reset_state();
     }
 
